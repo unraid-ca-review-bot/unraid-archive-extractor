@@ -1,0 +1,318 @@
+Menu="UNRAID-OS"
+Title="Extraer archivos"
+Icon="file-archive-o"
+Tag="file-archive-o"
+Markdown="false"
+---
+<?php
+/* Archive Extractor para Unraid: página principal (Herramientas > Extraer archivos). */
+$ae_start = '/mnt/user';
+if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 0) $ae_start = realpath($_GET['path']);
+?>
+<style>
+#ae{max-width:1400px}
+#ae .ae-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 10px}
+#ae .ae-bar input[type=text]{flex:1;min-width:260px;margin:0}
+#ae .ae-bar input[type=button],#ae .ae-bar button{margin:0}
+#ae .ae-crumbs{margin:0 0 8px;font-size:1.05em;word-break:break-all}
+#ae .ae-crumbs a{cursor:pointer}
+#ae table.ae-list{width:100%;border-collapse:collapse}
+#ae table.ae-list td,#ae table.ae-list th{padding:5px 8px;border-bottom:1px solid rgba(128,128,128,.18);text-align:left;vertical-align:middle}
+#ae table.ae-list th{font-weight:600;opacity:.75}
+#ae table.ae-list tr:hover td{background:rgba(128,128,128,.07)}
+#ae td.ae-name{word-break:break-all}
+#ae td.ae-name a{cursor:pointer}
+#ae td.ae-num{white-space:nowrap;text-align:right;opacity:.8}
+#ae td.ae-act{white-space:nowrap;text-align:right}
+#ae td.ae-act button{margin:0 0 0 4px;padding:3px 10px;min-width:0;font-size:.95em}
+#ae .ae-vol{opacity:.5}
+#ae .ae-muted{opacity:.6}
+#ae .ae-pill{display:inline-block;font-size:.8em;padding:0 6px;border-radius:8px;border:1px solid rgba(128,128,128,.4);margin-left:6px;opacity:.8}
+#ae .ae-scroll{max-height:55vh;overflow:auto;border:1px solid rgba(128,128,128,.2);border-radius:4px}
+#ae .ae-job{border:1px solid rgba(128,128,128,.25);border-radius:6px;padding:10px 12px;margin:0 0 10px}
+#ae .ae-job-head{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+#ae .ae-job-title{font-weight:600;word-break:break-all}
+#ae .ae-job-sub{font-size:.92em;opacity:.75;word-break:break-all}
+#ae .ae-job-btns{white-space:nowrap}
+#ae .ae-job-btns button{margin:0 0 0 4px;padding:3px 10px;min-width:0}
+#ae .ae-prog{height:8px;border-radius:4px;background:rgba(128,128,128,.2);overflow:hidden;margin:8px 0 4px}
+#ae .ae-prog > div{height:100%;background:#3c8dbc;transition:width .4s}
+#ae .ae-job.done .ae-prog > div{background:#4caf50}
+#ae .ae-job.warning .ae-prog > div{background:#e0a800}
+#ae .ae-job.error .ae-prog > div,#ae .ae-job.cancelled .ae-prog > div{background:#d9534f}
+#ae .ae-state{font-weight:600}
+#ae .ae-job.done .ae-state{color:#4caf50}
+#ae .ae-job.warning .ae-state{color:#e0a800}
+#ae .ae-job.error .ae-state,#ae .ae-job.cancelled .ae-state{color:#d9534f}
+#ae pre.ae-log{max-height:160px;overflow:auto;font-size:.85em;margin:6px 0 0;padding:6px 8px;background:rgba(128,128,128,.08);border-radius:4px;white-space:pre-wrap;word-break:break-all}
+#ae .ae-cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(320px,2fr);gap:20px}
+@media (max-width:1100px){#ae .ae-cols{grid-template-columns:1fr}}
+#ae-modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10000;display:none;align-items:center;justify-content:center}
+#ae-modal .ae-box{background:var(--background-color,#fff);color:inherit;border-radius:8px;padding:18px 20px;width:min(720px,94vw);max-height:92vh;overflow:auto;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#ae-modal h3{margin:0 0 12px}
+#ae-modal .ae-row{display:grid;grid-template-columns:170px 1fr;gap:8px;align-items:center;margin:8px 0}
+#ae-modal .ae-row input[type=text],#ae-modal .ae-row input[type=password],#ae-modal .ae-row select{width:100%;margin:0;box-sizing:border-box}
+#ae-modal .ae-inline{display:flex;gap:6px}
+#ae-modal .ae-inline input{flex:1}
+#ae-modal .ae-inline button{margin:0;min-width:0}
+#ae-modal .ae-checks label{display:block;margin:6px 0}
+#ae-modal .ae-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+#ae-modal .ae-foot button{margin:0}
+#ae-modal .ae-picker{border:1px solid rgba(128,128,128,.3);border-radius:4px;max-height:220px;overflow:auto;margin:4px 0 0 178px;display:none}
+#ae-modal .ae-picker div{padding:4px 8px;cursor:pointer;word-break:break-all}
+#ae-modal .ae-picker div:hover{background:rgba(128,128,128,.12)}
+#ae-modal .ae-hint{font-size:.9em;opacity:.7;margin:2px 0 0 178px;word-break:break-all}
+#ae-modal table{width:100%;border-collapse:collapse;font-size:.92em}
+#ae-modal table td{padding:3px 6px;border-bottom:1px solid rgba(128,128,128,.15);word-break:break-all}
+</style>
+
+<div id="ae">
+  <div id="ae-no7z" style="display:none" class="ae-job error"><span class="ae-state">Falta 7-Zip.</span> Reinstala el plugin desde Plugins para que se descargue.</div>
+  <div class="ae-cols">
+    <div>
+      <div class="ae-bar">
+        <button type="button" id="ae-up" title="Subir"><i class="fa fa-level-up"></i></button>
+        <input type="text" id="ae-path" value="<?=htmlspecialchars($ae_start)?>" spellcheck="false">
+        <button type="button" id="ae-go">Ir</button>
+        <button type="button" id="ae-refresh" title="Actualizar"><i class="fa fa-refresh"></i></button>
+        <label style="margin-left:6px;white-space:nowrap"><input type="checkbox" id="ae-onlyarch" checked> Solo carpetas y comprimidos</label>
+      </div>
+      <div class="ae-crumbs" id="ae-crumbs"></div>
+      <div class="ae-scroll">
+        <table class="ae-list">
+          <thead><tr><th>Nombre</th><th style="text-align:right">Tamaño</th><th style="text-align:right">Fecha</th><th></th></tr></thead>
+          <tbody id="ae-files"><tr><td colspan="4" class="ae-muted">Cargando…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    <div>
+      <div class="ae-bar" style="justify-content:space-between">
+        <strong style="font-size:1.1em">Trabajos</strong>
+        <button type="button" id="ae-clear">Quitar terminados</button>
+      </div>
+      <div id="ae-jobs"><p class="ae-muted">Todavía no hay trabajos. Pulsa «Extraer aquí» o «Extraer…» en un archivo.</p></div>
+    </div>
+  </div>
+</div>
+
+<div id="ae-modal"><div class="ae-box" id="ae-box"></div></div>
+
+<script>
+(function(){
+  var API = '/plugins/archive.extractor/include/api.php';
+  var cur = $('#ae-path').val();
+  var pollTimer = null;
+  var openLogs = {};
+
+  function api(action, data){
+    data = $.extend({action: action, csrf_token: (typeof csrf_token !== 'undefined' ? csrf_token : '')}, data || {});
+    return $.post(API, data, null, 'json').then(function(r){
+      if (r && r.error) return $.Deferred().reject(r).promise();
+      return r;
+    }, function(x){ return $.Deferred().reject({error: 'Error de comunicación (' + x.status + ')'}).promise(); });
+  }
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function size(b){ if (b == null) return ''; var u = ['B','KB','MB','GB','TB']; var i = 0; while (b >= 1024 && i < u.length - 1){ b /= 1024; i++; } return (i ? b.toFixed(b < 10 ? 1 : 0) : b) + ' ' + u[i]; }
+  function date(t){ if (!t) return ''; var d = new Date(t * 1000); return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }
+  function join(dir, name){ return dir.replace(/\/+$/, '') + '/' + name; }
+  function dur(s){ s = Math.max(0, s|0); var h = s / 3600 | 0, m = (s % 3600) / 60 | 0, x = s % 60; return (h ? h + ' h ' : '') + (h || m ? m + ' min ' : '') + x + ' s'; }
+  function prefs(){ try { return JSON.parse(localStorage.getItem('archive.extractor') || '{}'); } catch(e){ return {}; } }
+  function savePrefs(p){ localStorage.setItem('archive.extractor', JSON.stringify(p)); }
+  function defaults(){ return $.extend({subfolder: true, overwrite: 'skip', chown: true, del: false, notify: true}, prefs()); }
+
+  /* ---------- explorador ---------- */
+  function crumbs(path){
+    var parts = path.split('/').filter(Boolean), acc = '', html = '';
+    parts.forEach(function(p, i){
+      acc += '/' + p;
+      html += ' / ' + (i < parts.length - 1 ? '<a data-p="' + esc(acc) + '">' + esc(p) + '</a>' : '<strong>' + esc(p) + '</strong>');
+    });
+    $('#ae-crumbs').html(html.replace(/^ \/ /, '/'));
+  }
+  function load(path){
+    $('#ae-files').html('<tr><td colspan="4" class="ae-muted">Cargando…</td></tr>');
+    api('browse', {path: path}).done(function(r){
+      cur = r.path; $('#ae-path').val(cur); crumbs(cur);
+      history.replaceState(null, '', location.pathname + '?path=' + encodeURIComponent(cur));
+      var only = $('#ae-onlyarch').prop('checked'), rows = '';
+      r.entries.forEach(function(e){
+        var full = join(cur, e.name);
+        if (e.kind === 'dir') {
+          rows += '<tr><td class="ae-name"><i class="fa fa-folder-o"></i> <a data-dir="' + esc(full) + '">' + esc(e.name) + '</a></td><td></td><td class="ae-num">' + date(e.mtime) + '</td><td></td></tr>';
+        } else if (e.kind === 'archive' || e.kind === 'first') {
+          rows += '<tr><td class="ae-name"><i class="fa fa-file-archive-o"></i> ' + esc(e.name) + (e.kind === 'first' ? '<span class="ae-pill">multiparte</span>' : '') + '</td>'
+            + '<td class="ae-num">' + size(e.size) + '</td><td class="ae-num">' + date(e.mtime) + '</td>'
+            + '<td class="ae-act"><button type="button" class="ae-here" data-f="' + esc(full) + '" title="Extraer en una subcarpeta junto al archivo">Extraer aquí</button>'
+            + '<button type="button" class="ae-opts" data-f="' + esc(full) + '">Extraer…</button>'
+            + '<button type="button" class="ae-ls" data-f="' + esc(full) + '" title="Ver contenido"><i class="fa fa-list"></i></button></td></tr>';
+        } else if (e.kind === 'volume') {
+          if (!only) rows += '<tr class="ae-vol"><td class="ae-name"><i class="fa fa-file-o"></i> ' + esc(e.name) + '<span class="ae-pill">volumen</span></td><td class="ae-num">' + size(e.size) + '</td><td class="ae-num">' + date(e.mtime) + '</td><td></td></tr>';
+        } else if (!only) {
+          rows += '<tr class="ae-muted"><td class="ae-name"><i class="fa fa-file-o"></i> ' + esc(e.name) + '</td><td class="ae-num">' + size(e.size) + '</td><td class="ae-num">' + date(e.mtime) + '</td><td></td></tr>';
+        }
+      });
+      if (r.truncated) rows += '<tr><td colspan="4" class="ae-muted">Hay demasiados elementos: solo se muestran los primeros 20.000.</td></tr>';
+      $('#ae-files').html(rows || '<tr><td colspan="4" class="ae-muted">No hay carpetas ni archivos comprimidos aquí.</td></tr>');
+    }).fail(function(e){ $('#ae-files').html('<tr><td colspan="4" style="color:#d9534f">' + esc(e.error) + '</td></tr>'); });
+  }
+
+  $('#ae-go').on('click', function(){ load($('#ae-path').val()); });
+  $('#ae-path').on('keydown', function(ev){ if (ev.key === 'Enter') { ev.preventDefault(); load($(this).val()); } });
+  $('#ae-up').on('click', function(){ if (cur !== '/mnt') load(cur.replace(/\/[^\/]+\/?$/, '') || '/mnt'); });
+  $('#ae-refresh').on('click', function(){ load(cur); });
+  $('#ae-onlyarch').on('change', function(){ load(cur); });
+  $('#ae-crumbs').on('click', 'a', function(){ load($(this).data('p')); });
+  $('#ae-files').on('click', 'a[data-dir]', function(){ load($(this).attr('data-dir')); });
+  $('#ae-files').on('click', '.ae-here', function(){ quick($(this).attr('data-f')); });
+  $('#ae-files').on('click', '.ae-opts', function(){ dialog($(this).attr('data-f')); });
+  $('#ae-files').on('click', '.ae-ls', function(){ contents($(this).attr('data-f'), ''); });
+
+  /* ---------- trabajos ---------- */
+  function start(opts){
+    return api('start', opts).done(function(){ refreshJobs(); }).fail(function(e){ alert(e.error); });
+  }
+  function quick(file){
+    var d = defaults();
+    start({archive: file, dest: file.replace(/\/[^\/]+$/, ''), mode: 'x', subfolder: 1, overwrite: d.overwrite,
+      chown: d.chown ? 1 : 0, 'delete': 0, notify: d.notify ? 1 : 0});
+  }
+  var stateText = {queued: 'En cola', running: 'Extrayendo', done: 'Terminado', warning: 'Terminado con avisos', error: 'Error', cancelled: 'Cancelado'};
+  function renderJobs(r){
+    $('#ae-no7z').toggle(!r.have7z);
+    if (!r.jobs.length) { $('#ae-jobs').html('<p class="ae-muted">Todavía no hay trabajos. Pulsa «Extraer aquí» o «Extraer…» en un archivo.</p>'); return false; }
+    var html = '', active = false, now = Date.now() / 1000;
+    r.jobs.forEach(function(j){
+      var run = j.state === 'running' || j.state === 'queued';
+      active = active || run;
+      var st = stateText[j.state] || j.state;
+      if (j.mode === 't' && j.state === 'running') st = 'Probando';
+      if (j.mode === 't' && j.state === 'done') st = 'Prueba correcta';
+      var pct = j.percent == null ? (run ? 0 : 100) : j.percent;
+      var took = j.started ? dur((j.ended || now) - j.started) : '';
+      var name = j.archive.split('/').pop();
+      html += '<div class="ae-job ' + esc(j.state) + '" data-id="' + esc(j.id) + '">'
+        + '<div class="ae-job-head"><div><div class="ae-job-title">' + esc(name) + '</div>'
+        + '<div class="ae-job-sub">' + (j.mode === 't' ? 'Prueba de integridad' : '→ ' + esc(j.dest)) + '</div></div>'
+        + '<div class="ae-job-btns">'
+        + (run ? '<button type="button" class="ae-cancel">Cancelar</button>' : '')
+        + (j.needpassword ? '<button type="button" class="ae-retry" data-f="' + esc(j.archive) + '">Poner contraseña</button>' : '')
+        + '<button type="button" class="ae-log">' + (openLogs[j.id] ? 'Ocultar log' : 'Log') + '</button>'
+        + (!run ? '<button type="button" class="ae-rm" title="Quitar de la lista"><i class="fa fa-times"></i></button>' : '')
+        + '</div></div>'
+        + '<div class="ae-prog"><div style="width:' + pct + '%"></div></div>'
+        + '<div class="ae-job-sub"><span class="ae-state">' + st + (run && j.percent != null ? ' ' + j.percent + ' %' : '') + '</span>'
+        + (took ? ' · ' + took : '') + (run && j.current ? ' · ' + esc(j.current) : '')
+        + (!run && j.log.length ? ' · ' + esc(j.log[j.log.length - 1].replace(/^\[[\d:]+\] /, '')) : '') + '</div>'
+        + (openLogs[j.id] ? '<pre class="ae-log">' + esc(openLogs[j.id]) + '</pre>' : '')
+        + '</div>';
+    });
+    $('#ae-jobs').html(html);
+    $('#ae-jobs pre.ae-log').each(function(){ this.scrollTop = this.scrollHeight; });
+    return active;
+  }
+  function refreshJobs(){
+    clearTimeout(pollTimer);
+    api('jobs').done(function(r){
+      var ids = Object.keys(openLogs);
+      var reqs = ids.map(function(id){ return api('log', {id: id}).done(function(l){ openLogs[id] = l.log.join('\n'); }).fail(function(){ delete openLogs[id]; }); });
+      $.when.apply($, reqs).always(function(){
+        var active = renderJobs(r);
+        pollTimer = setTimeout(refreshJobs, active ? 1500 : 10000);
+      });
+    }).fail(function(){ pollTimer = setTimeout(refreshJobs, 10000); });
+  }
+  $('#ae-jobs').on('click', '.ae-cancel', function(){ api('cancel', {id: $(this).closest('.ae-job').data('id')}).always(refreshJobs); });
+  $('#ae-jobs').on('click', '.ae-rm', function(){ var id = $(this).closest('.ae-job').data('id'); delete openLogs[id]; api('remove', {id: id}).always(refreshJobs); });
+  $('#ae-jobs').on('click', '.ae-log', function(){
+    var id = $(this).closest('.ae-job').data('id');
+    if (openLogs[id] != null) { delete openLogs[id]; refreshJobs(); }
+    else { openLogs[id] = 'Cargando…'; refreshJobs(); }
+  });
+  $('#ae-jobs').on('click', '.ae-retry', function(){ dialog($(this).attr('data-f'), {focusPassword: true}); });
+  $('#ae-clear').on('click', function(){ openLogs = {}; api('remove', {id: '*'}).always(refreshJobs); });
+
+  /* ---------- diálogos ---------- */
+  function modal(html){ $('#ae-box').html(html); $('#ae-modal').css('display', 'flex'); }
+  function closeModal(){ $('#ae-modal').hide(); $('#ae-box').empty(); }
+  $('#ae-modal').on('mousedown', function(ev){ if (ev.target === this) closeModal(); });
+  $(document).on('keydown', function(ev){ if (ev.key === 'Escape' && $('#ae-modal').is(':visible')) closeModal(); });
+
+  function dialog(file, o){
+    o = o || {};
+    var d = defaults(), dir = file.replace(/\/[^\/]+$/, ''), name = file.split('/').pop();
+    modal('<h3>Extraer «' + esc(name) + '»</h3>'
+      + '<div class="ae-row"><label>Destino</label><div class="ae-inline"><input type="text" id="ae-dest" spellcheck="false" value="' + esc(dir) + '"><button type="button" id="ae-pick">Elegir…</button></div></div>'
+      + '<div class="ae-picker" id="ae-picker"></div>'
+      + '<div class="ae-row"><label></label><label><input type="checkbox" id="ae-sub"' + (d.subfolder ? ' checked' : '') + '> Crear una subcarpeta con el nombre del archivo</label></div>'
+      + '<div class="ae-hint" id="ae-final"></div>'
+      + '<div class="ae-row"><label>Contraseña</label><div class="ae-inline"><input type="password" id="ae-pw" autocomplete="off" placeholder="Solo si el archivo la tiene"><button type="button" id="ae-eye" title="Mostrar"><i class="fa fa-eye"></i></button></div></div>'
+      + '<div class="ae-row"><label>Si un fichero ya existe</label><select id="ae-ow">'
+      + '<option value="skip">No tocarlo (saltar)</option><option value="overwrite">Sobrescribirlo</option><option value="rename">Guardar el nuevo con otro nombre</option></select></div>'
+      + '<div class="ae-row"><label>Opciones</label><div class="ae-checks">'
+      + '<label><input type="checkbox" id="ae-chown"' + (d.chown ? ' checked' : '') + '> Dejar los ficheros como nobody:users (lo normal en los shares)</label>'
+      + '<label><input type="checkbox" id="ae-notify"' + (d.notify ? ' checked' : '') + '> Avisar con una notificación de Unraid al terminar</label>'
+      + '<label><input type="checkbox" id="ae-del"> Borrar el archivo (y todos sus volúmenes) si se extrae sin errores</label>'
+      + '</div></div>'
+      + '<div class="ae-hint" id="ae-vols"></div>'
+      + '<div class="ae-foot"><button type="button" id="ae-test" title="Comprobar que el archivo está bien sin extraer nada">Probar</button><span style="flex:1"></span><button type="button" id="ae-cancel">Cancelar</button><button type="button" id="ae-ok"><strong>Extraer</strong></button></div>');
+    $('#ae-ow').val(d.overwrite);
+    var folder = '';
+    function final(){ $('#ae-final').text('Se extraerá en: ' + ($('#ae-sub').prop('checked') && folder ? join($('#ae-dest').val(), folder) : $('#ae-dest').val())); }
+    api('suggest', {archive: file}).done(function(r){
+      folder = r.folder; final();
+      if (r.volumes > 1) $('#ae-vols').text('Archivo de ' + r.volumes + ' partes: se leerán todas automáticamente.');
+    });
+    $('#ae-dest').on('input', final); $('#ae-sub').on('change', final);
+    $('#ae-eye').on('click', function(){ var p = $('#ae-pw'); p.attr('type', p.attr('type') === 'password' ? 'text' : 'password'); });
+    $('#ae-pick').on('click', function(){ var p = $('#ae-picker'); if (p.is(':visible')) p.hide(); else { p.show(); pick($('#ae-dest').val()); } });
+    $('#ae-cancel').on('click', closeModal);
+    function opts(mode){
+      var p = {subfolder: $('#ae-sub').prop('checked'), overwrite: $('#ae-ow').val(), chown: $('#ae-chown').prop('checked'), notify: $('#ae-notify').prop('checked')};
+      if (mode === 'x') savePrefs(p);
+      return {archive: file, dest: $('#ae-dest').val(), mode: mode, password: $('#ae-pw').val(), subfolder: p.subfolder ? 1 : 0, overwrite: p.overwrite,
+        chown: p.chown ? 1 : 0, notify: p.notify ? 1 : 0, 'delete': $('#ae-del').prop('checked') ? 1 : 0};
+    }
+    $('#ae-ok').on('click', function(){
+      if ($('#ae-del').prop('checked') && !confirm('Al terminar sin errores se borrará el archivo original y todas sus partes. ¿Seguir?')) return;
+      start(opts('x')).done(closeModal);
+    });
+    $('#ae-test').on('click', function(){ start(opts('t')).done(closeModal); });
+    if (o.focusPassword) $('#ae-pw').focus();
+  }
+
+  function pick(path){
+    var box = $('#ae-picker');
+    box.html('<div class="ae-muted">Cargando…</div>');
+    api('browse', {path: path || '/mnt/user', dirsOnly: 1}).done(function(r){
+      $('#ae-dest').val(r.path).trigger('input');
+      var html = r.parent ? '<div data-p="' + esc(r.parent) + '"><i class="fa fa-level-up"></i> ..</div>' : '';
+      r.entries.forEach(function(e){ html += '<div data-p="' + esc(join(r.path, e.name)) + '"><i class="fa fa-folder-o"></i> ' + esc(e.name) + '</div>'; });
+      box.html(html || '<div class="ae-muted">Sin subcarpetas</div>');
+      box.find('div[data-p]').on('click', function(){ pick($(this).attr('data-p')); });
+    }).fail(function(e){ box.html('<div style="color:#d9534f">' + esc(e.error) + '</div>'); });
+  }
+
+  function contents(file, pw){
+    var name = file.split('/').pop();
+    modal('<h3>Contenido de «' + esc(name) + '»</h3><div id="ae-ct" class="ae-muted">Leyendo…</div><div class="ae-foot"><button type="button" id="ae-x">Cerrar</button></div>');
+    $('#ae-x').on('click', closeModal);
+    api('contents', {path: file, password: pw}).done(function(r){
+      var rows = r.items.map(function(i){ return '<tr><td>' + (i.dir ? '<i class="fa fa-folder-o"></i> ' : '') + esc(i.path) + (i.enc ? ' <i class="fa fa-lock" title="Cifrado"></i>' : '') + '</td><td style="text-align:right;white-space:nowrap">' + (i.dir ? '' : size(i.size)) + '</td></tr>'; }).join('');
+      $('#ae-ct').removeClass('ae-muted').html('<p>' + r.files + ' ficheros, ' + size(r.total) + ' en total' + (r.more ? ' (solo se listan los primeros 1000)' : '') + '.</p><div class="ae-scroll" style="max-height:60vh"><table>' + rows + '</table></div>');
+    }).fail(function(e){
+      if (e.needpassword) {
+        $('#ae-ct').removeClass('ae-muted').html(esc(e.error) + '<div class="ae-inline" style="display:flex;gap:6px;margin-top:8px"><input type="password" id="ae-ctpw" style="flex:1;margin:0"><button type="button" id="ae-ctgo" style="margin:0">Ver</button></div>');
+        $('#ae-ctgo').on('click', function(){ contents(file, $('#ae-ctpw').val()); });
+        $('#ae-ctpw').focus().on('keydown', function(ev){ if (ev.key === 'Enter') contents(file, $(this).val()); });
+      } else $('#ae-ct').css('color', '#d9534f').text(e.error);
+    });
+  }
+
+  load(cur);
+  refreshJobs();
+  // Llegada desde el menú contextual del explorador de Unraid (?open=… o ?list=…).
+  var qs = new URLSearchParams(location.search);
+  if (qs.get('open')) dialog(qs.get('open'));
+  else if (qs.get('list')) contents(qs.get('list'), '');
+})();
+</script>

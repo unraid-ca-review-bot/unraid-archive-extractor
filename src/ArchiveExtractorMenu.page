@@ -1,0 +1,65 @@
+Menu='Buttons'
+Link='nav-user'
+---
+<script>
+/* Archive Extractor: añade "Extraer aquí" y "Extraer…" al menú contextual (clic derecho)
+ * del explorador de archivos de Unraid (Main/Shares > Browse). En el resto de páginas no hace nada. */
+$(function(){
+  if (typeof window.fileContextMenu !== 'function' || typeof context === 'undefined' || window.aeMenuHooked) return;
+  window.aeMenuHooked = true;
+  var API = '/plugins/archive.extractor/include/api.php';
+  var TOOL = '/Tools/ArchiveExtractor';
+  var EXT = /\.(rar|zip|7z|tar|tgz|tbz2?|txz|tzst|tlz|gz|bz2|xz|zst|lz|lzma|lz4|z|cab|iso|arj|cpio|rpm|deb|wim|xar|lzh|lha|jar|apk|squashfs|vhdx?|vmdk|qcow2)$/i;
+
+  function extractable(name){
+    var n = name.toLowerCase();
+    if (/\.part0*1\.rar$/.test(n)) return true;
+    if (/\.part\d+\.rar$/.test(n) || /\.r\d{2,3}$/.test(n) || /\.z\d{2}$/.test(n)) return false;
+    if (/\.\d{3,}$/.test(n)) return /\.0*1$/.test(n);
+    return EXT.test(n);
+  }
+  function dirOf(p){ return p.replace(/\/[^\/]+$/, ''); }
+  function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function prefs(){ try { return JSON.parse(localStorage.getItem('archive.extractor') || '{}'); } catch(e){ return {}; } }
+
+  function watch(id){
+    $.post(API, {action: 'log', id: id, csrf_token: csrf_token}, function(r){
+      if (!r || r.error) return;
+      if (r.state === 'running' || r.state === 'queued') { setTimeout(function(){ watch(id); }, 2000); return; }
+      if (typeof loadList === 'function') loadList();
+    }, 'json');
+  }
+  function extractHere(file){
+    var p = prefs();
+    $.post(API, {action: 'start', archive: file, dest: dirOf(file), mode: 'x', subfolder: 1,
+      overwrite: p.overwrite || 'skip', chown: p.chown === false ? 0 : 1, notify: p.notify === false ? 0 : 1, 'delete': 0,
+      csrf_token: csrf_token}, function(r){
+      if (!r || r.error) { swal({title: 'Extraer archivos', text: esc(r ? r.error : 'Error'), type: 'error', html: true}); return; }
+      watch(r.id);
+      swal({title: 'Extrayendo…', text: 'Se está extrayendo en<br><b>' + esc(r.dest) + '</b>', type: 'success', html: true,
+        showCancelButton: true, confirmButtonText: 'Ver progreso', cancelButtonText: 'Cerrar'},
+        function(ok){ if (ok) location.href = TOOL + '?path=' + encodeURIComponent(dirOf(file)); });
+    }, 'json');
+  }
+
+  var original = window.fileContextMenu;
+  window.fileContextMenu = function(id, button){
+    var file = $('#' + String(id).replace('name', 'row')).attr('data') || '';
+    var attach = context.attach;
+    if (file && extractable(file.split('/').pop())) {
+      context.attach = function(sel, opts){
+        if (opts.length && opts[0].header) {
+          opts.push({header: 'Comprimido'});
+          opts.push({text: 'Extraer aquí', icon: 'fa-file-archive-o', action: function(e){ e.preventDefault(); extractHere(file); }});
+          opts.push({text: 'Extraer…', icon: 'fa-sliders', action: function(e){ e.preventDefault();
+            location.href = TOOL + '?path=' + encodeURIComponent(dirOf(file)) + '&open=' + encodeURIComponent(file); }});
+          opts.push({text: 'Ver contenido', icon: 'fa-list', action: function(e){ e.preventDefault();
+            location.href = TOOL + '?path=' + encodeURIComponent(dirOf(file)) + '&list=' + encodeURIComponent(file); }});
+        }
+        return attach.apply(this, arguments);
+      };
+    }
+    try { return original.apply(this, arguments); } finally { context.attach = attach; }
+  };
+});
+</script>
