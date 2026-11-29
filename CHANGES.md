@@ -1,3 +1,7 @@
+###2026.11.29c
+- New: compress files and folders into .7z, .zip, .tar, .tar.gz, .tar.zst or .tar.xz, with compression level, optional password (7z/zip, AES-256), hidden file names (7z) and split parts.
+- Multiple selection in the plugin file browser; "Compress…" in the right-click menu for files and folders.
+
 ###2026.11.29b
 - Option to turn off the right-click menu entries in the Unraid file browser.
 - Code comments and changelog in English; Community Applications files (icon, profile, template).

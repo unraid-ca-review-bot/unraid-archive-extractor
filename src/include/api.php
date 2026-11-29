@@ -294,6 +294,63 @@ case 'remove': {
   out(['ok' => true]);
 }
 
+case 'compress': {
+  $paths = (array)($_POST['paths'] ?? []);
+  if (!$paths) fail(T('bad_source'));
+  $base = null; $names = [];
+  foreach ($paths as $p) {
+    $r = safe_path($p);
+    if ($r === false || $r === '/mnt' || substr_count($r, '/') < 3) fail(T('bad_source'));
+    if ($base === null) $base = dirname($r);
+    elseif (dirname($r) !== $base) fail(T('same_folder'));
+    $names[] = basename($r);
+  }
+  $names = array_values(array_unique($names));
+  $formats = ['7z' => '.7z', 'zip' => '.zip', 'tar' => '.tar', 'tar.gz' => '.tar.gz', 'tar.zst' => '.tar.zst', 'tar.xz' => '.tar.xz'];
+  $format = $_POST['format'] ?? '7z';
+  if (!isset($formats[$format])) fail(T('unknown'));
+  $level = in_array($_POST['level'] ?? '', ['store', 'fast', 'normal', 'max'], true) ? $_POST['level'] : 'normal';
+  $dest = safe_path($_POST['dest'] ?? '', false);
+  if ($dest === false || in_array($dest, ['/mnt', '/mnt/user', '/mnt/user0', '/mnt/disks', '/mnt/remotes'], true)) fail(T('bad_dest'));
+  foreach ($names as $n) {
+    $src = "$base/$n";
+    if ($dest === $src || strpos($dest . '/', $src . '/') === 0) fail(T('dest_inside'));
+  }
+  $name = trim(str_replace(['/', "\0"], '', (string)($_POST['name'] ?? '')));
+  $name = preg_replace('/(\.(7z|zip|tar(\.(gz|zst|xz))?))$/i', '', $name);
+  if ($name === '' || $name === '.' || $name === '..') fail(T('bad_name'));
+  $split = '';
+  if (in_array($format, ['7z', 'zip'], true) && preg_match('/^\s*(\d+)\s*([kmg])\s*$/i', (string)($_POST['split'] ?? ''), $m) && (int)$m[1] > 0)
+    $split = (int)$m[1] . strtolower($m[2]);
+  $pw = in_array($format, ['7z', 'zip'], true) ? (string)($_POST['password'] ?? '') : '';
+  // Never overwrite: "name (2).7z", "name (3).7z"...
+  $out = "$dest/$name" . $formats[$format];
+  for ($i = 2; file_exists($out) || file_exists("$out.001"); $i++) $out = "$dest/$name ($i)" . $formats[$format];
+  if (!is_executable(BIN)) fail(T('no7z_api'));
+
+  @mkdir(JOBS, 0700, true);
+  $id = date('Ymd-His') . '-' . bin2hex(random_bytes(3));
+  $d = JOBS . "/$id";
+  mkdir($d, 0700);
+  $params = [
+    'archive' => $out, 'dest' => $out, 'mode' => 'c', 'base' => $base, 'format' => $format, 'level' => $level,
+    'split' => $split, 'encnames' => !empty($_POST['encnames']) ? '1' : '0',
+    'chown' => !empty($_POST['chown']) ? '1' : '0', 'notify' => !empty($_POST['notify']) ? '1' : '0', 'lang' => $LANG,
+  ];
+  $txt = '';
+  foreach ($params as $k => $v) $txt .= $k . '=' . base64_encode($v) . "\n";
+  file_put_contents("$d/params", $txt);
+  file_put_contents("$d/sources", implode("\0", $names) . "\0");
+  if ($pw !== '') {
+    touch("$d/password"); chmod("$d/password", 0600);
+    file_put_contents("$d/password", "$pw\n$pw\n");   // 7-Zip asks for it twice
+    file_put_contents("$d/hadpassword", '1');
+  }
+  file_put_contents("$d/state", "queued\n");
+  exec('/usr/bin/setsid -f /bin/bash ' . escapeshellarg(RUNNER) . ' ' . escapeshellarg($id) . ' >/dev/null 2>&1 </dev/null');
+  out(['id' => $id, 'dest' => $out]);
+}
+
 case 'settings': {
   $cfg = ae_cfg();
   if (isset($_POST['context_menu'])) {

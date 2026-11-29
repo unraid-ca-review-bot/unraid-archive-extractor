@@ -4,11 +4,11 @@ Link='nav-user'
 <?php
 require_once '/usr/local/emhttp/plugins/archive.extractor/include/i18n.php';
 $ae_lang = ae_lang();
-$ae_s = array_intersect_key(ae_strings($ae_lang), array_flip(['title', 'section', 'extract_here', 'extract_opts', 'contents_tip', 'extracting', 'extracting_to', 'view_progress', 'close']));
+$ae_s = array_intersect_key(ae_strings($ae_lang), array_flip(['title', 'section', 'extract_here', 'extract_opts', 'contents_tip', 'compress', 'extracting', 'extracting_to', 'view_progress', 'close']));
 ?>
 <script>
 /* Archive Extractor:
- * 1) adds "Extract here", "Extract…" and "View contents" to the right-click menu of the
+ * 1) adds "Extract here", "Extract…", "View contents" and "Compress…" to the right-click menu of the
  *    Unraid file browser (Main/Shares > Browse), if enabled in the plugin settings;
  * 2) in languages other than English, translates the plugin name in the menus
  *    (the page Title is in English and Unraid only translates it through its language packs). */
@@ -61,24 +61,33 @@ $(function(){
     }, 'json');
   }
 
-  var original = window.fileContextMenu;
-  window.fileContextMenu = function(id, button){
-    var file = $('#' + String(id).replace('name', 'row')).attr('data') || '';
-    var attach = context.attach;
-    if (file && extractable(file.split('/').pop())) {
-      context.attach = function(sel, opts){
-        if (opts.length && opts[0].header) {
-          opts.push({header: T('section')});
-          opts.push({text: T('extract_here'), icon: 'fa-file-archive-o', action: function(e){ e.preventDefault(); extractHere(file); }});
-          opts.push({text: T('extract_opts'), icon: 'fa-sliders', action: function(e){ e.preventDefault();
-            location.href = TOOL + '?path=' + encodeURIComponent(dirOf(file)) + '&open=' + encodeURIComponent(file); }});
-          opts.push({text: T('contents_tip'), icon: 'fa-list', action: function(e){ e.preventDefault();
-            location.href = TOOL + '?path=' + encodeURIComponent(dirOf(file)) + '&list=' + encodeURIComponent(file); }});
-        }
-        return attach.apply(this, arguments);
-      };
-    }
-    try { return original.apply(this, arguments); } finally { context.attach = attach; }
-  };
+  function go(param, file){ location.href = TOOL + '?path=' + encodeURIComponent(dirOf(file)) + '&' + param + '=' + encodeURIComponent(file); }
+
+  // Wraps one of the Unraid menu builders: while it runs, context.attach gets our entries appended.
+  function hook(fnName){
+    var original = window[fnName];
+    if (typeof original !== 'function') return;
+    window[fnName] = function(id, button){
+      var file = ($('#' + String(id).replace('name', 'row')).attr('data') || '').replace(/\/+$/, '');
+      var attach = context.attach;
+      if (file && file.split('/').length > 3) {
+        context.attach = function(sel, opts){
+          if (opts.length && opts[0].header) {
+            opts.push({header: T('title')});
+            if (fnName === 'fileContextMenu' && extractable(file.split('/').pop())) {
+              opts.push({text: T('extract_here'), icon: 'fa-file-archive-o', action: function(e){ e.preventDefault(); extractHere(file); }});
+              opts.push({text: T('extract_opts'), icon: 'fa-sliders', action: function(e){ e.preventDefault(); go('open', file); }});
+              opts.push({text: T('contents_tip'), icon: 'fa-list', action: function(e){ e.preventDefault(); go('list', file); }});
+            }
+            opts.push({text: T('compress'), icon: 'fa-compress', action: function(e){ e.preventDefault(); go('compress', file); }});
+          }
+          return attach.apply(this, arguments);
+        };
+      }
+      try { return original.apply(this, arguments); } finally { context.attach = attach; }
+    };
+  }
+  hook('fileContextMenu');
+  hook('folderContextMenu');
 });
 </script>

@@ -30,6 +30,9 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
 #ae td.ae-act{white-space:nowrap;text-align:right}
 #ae td.ae-act button{margin:0 0 0 4px;padding:3px 10px;min-width:0;font-size:.95em}
 #ae .ae-vol{opacity:.5}
+#ae .ae-chk{width:24px;padding-right:0}
+#ae .ae-chk input{margin:0}
+#ae th.ae-act button{margin:0;padding:3px 10px;min-width:0;font-size:.9em}
 #ae .ae-muted{opacity:.6}
 #ae .ae-pill{display:inline-block;font-size:.8em;padding:0 6px;border-radius:8px;border:1px solid rgba(128,128,128,.4);margin-left:6px;opacity:.8}
 #ae .ae-scroll{max-height:55vh;overflow:auto;border:1px solid rgba(128,128,128,.2);border-radius:4px}
@@ -84,8 +87,8 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
       <div class="ae-crumbs" id="ae-crumbs"></div>
       <div class="ae-scroll">
         <table class="ae-list">
-          <thead><tr><th><?=ae_h('col_name')?></th><th style="text-align:right"><?=ae_h('col_size')?></th><th style="text-align:right"><?=ae_h('col_date')?></th><th></th></tr></thead>
-          <tbody id="ae-files"><tr><td colspan="4" class="ae-muted"><?=ae_h('loading')?></td></tr></tbody>
+          <thead><tr><th class="ae-chk"><input type="checkbox" id="ae-all"></th><th><?=ae_h('col_name')?></th><th style="text-align:right"><?=ae_h('col_size')?></th><th style="text-align:right"><?=ae_h('col_date')?></th><th class="ae-act"><button type="button" id="ae-csel" disabled><i class="fa fa-compress"></i> <?=ae_h('compress_sel')?></button></th></tr></thead>
+          <tbody id="ae-files"><tr><td colspan="5" class="ae-muted"><?=ae_h('loading')?></td></tr></tbody>
         </table>
       </div>
     </div>
@@ -138,8 +141,15 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
     });
     $('#ae-crumbs').html(html.replace(/^ \/ /, '/'));
   }
+  function row(full, cls, nameHtml, sz, mtime, actions){
+    return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td class="ae-chk"><input type="checkbox" class="ae-sel" data-f="' + esc(full) + '"></td>'
+      + '<td class="ae-name">' + nameHtml + '</td><td class="ae-num">' + size(sz) + '</td><td class="ae-num">' + date(mtime) + '</td>'
+      + '<td class="ae-act">' + actions + '<button type="button" class="ae-cmp" data-f="' + esc(full) + '" title="' + esc(T('compress_tip')) + '"><i class="fa fa-compress"></i></button></td></tr>';
+  }
+  function selected(){ return $('#ae-files .ae-sel:checked').map(function(){ return $(this).attr('data-f'); }).get(); }
+  function updateSel(){ var n = selected().length; $('#ae-csel').prop('disabled', !n); $('#ae-all').prop('checked', n && n === $('#ae-files .ae-sel').length); }
   function load(path){
-    $('#ae-files').html('<tr><td colspan="4" class="ae-muted">' + T('loading') + '</td></tr>');
+    $('#ae-files').html('<tr><td colspan="5" class="ae-muted">' + T('loading') + '</td></tr>');
     api('browse', {path: path}).done(function(r){
       cur = r.path; $('#ae-path').val(cur); crumbs(cur);
       history.replaceState(null, '', location.pathname + '?path=' + encodeURIComponent(cur));
@@ -147,22 +157,22 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
       r.entries.forEach(function(e){
         var full = join(cur, e.name);
         if (e.kind === 'dir') {
-          rows += '<tr><td class="ae-name"><i class="fa fa-folder-o"></i> <a data-dir="' + esc(full) + '">' + esc(e.name) + '</a></td><td></td><td class="ae-num">' + date(e.mtime) + '</td><td></td></tr>';
+          rows += row(full, '', '<i class="fa fa-folder-o"></i> <a data-dir="' + esc(full) + '">' + esc(e.name) + '</a>', null, e.mtime, '');
         } else if (e.kind === 'archive' || e.kind === 'first') {
-          rows += '<tr><td class="ae-name"><i class="fa fa-file-archive-o"></i> ' + esc(e.name) + (e.kind === 'first' ? '<span class="ae-pill">' + T('multipart') + '</span>' : '') + '</td>'
-            + '<td class="ae-num">' + size(e.size) + '</td><td class="ae-num">' + date(e.mtime) + '</td>'
-            + '<td class="ae-act"><button type="button" class="ae-here" data-f="' + esc(full) + '" title="' + esc(T('extract_here_tip')) + '">' + T('extract_here') + '</button>'
+          rows += row(full, '', '<i class="fa fa-file-archive-o"></i> ' + esc(e.name) + (e.kind === 'first' ? '<span class="ae-pill">' + T('multipart') + '</span>' : ''), e.size, e.mtime,
+            '<button type="button" class="ae-here" data-f="' + esc(full) + '" title="' + esc(T('extract_here_tip')) + '">' + T('extract_here') + '</button>'
             + '<button type="button" class="ae-opts" data-f="' + esc(full) + '">' + T('extract_opts') + '</button>'
-            + '<button type="button" class="ae-ls" data-f="' + esc(full) + '" title="' + esc(T('contents_tip')) + '"><i class="fa fa-list"></i></button></td></tr>';
+            + '<button type="button" class="ae-ls" data-f="' + esc(full) + '" title="' + esc(T('contents_tip')) + '"><i class="fa fa-list"></i></button>');
         } else if (e.kind === 'volume') {
-          if (!only) rows += '<tr class="ae-vol"><td class="ae-name"><i class="fa fa-file-o"></i> ' + esc(e.name) + '<span class="ae-pill">' + T('volume') + '</span></td><td class="ae-num">' + size(e.size) + '</td><td class="ae-num">' + date(e.mtime) + '</td><td></td></tr>';
+          if (!only) rows += row(full, 'ae-vol', '<i class="fa fa-file-o"></i> ' + esc(e.name) + '<span class="ae-pill">' + T('volume') + '</span>', e.size, e.mtime, '');
         } else if (!only) {
-          rows += '<tr class="ae-muted"><td class="ae-name"><i class="fa fa-file-o"></i> ' + esc(e.name) + '</td><td class="ae-num">' + size(e.size) + '</td><td class="ae-num">' + date(e.mtime) + '</td><td></td></tr>';
+          rows += row(full, '', '<i class="fa fa-file-o"></i> ' + esc(e.name), e.size, e.mtime, '');
         }
       });
-      if (r.truncated) rows += '<tr><td colspan="4" class="ae-muted">' + T('too_many') + '</td></tr>';
-      $('#ae-files').html(rows || '<tr><td colspan="4" class="ae-muted">' + T('empty_dir') + '</td></tr>');
-    }).fail(function(e){ $('#ae-files').html('<tr><td colspan="4" style="color:#d9534f">' + esc(e.error) + '</td></tr>'); });
+      if (r.truncated) rows += '<tr><td colspan="5" class="ae-muted">' + T('too_many') + '</td></tr>';
+      $('#ae-files').html(rows || '<tr><td colspan="5" class="ae-muted">' + T('empty_dir') + '</td></tr>');
+      updateSel();
+    }).fail(function(e){ $('#ae-files').html('<tr><td colspan="5" style="color:#d9534f">' + esc(e.error) + '</td></tr>'); });
   }
 
   $('#ae-go').on('click', function(){ load($('#ae-path').val()); });
@@ -176,6 +186,10 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
   $('#ae-files').on('click', '.ae-here', function(){ quick($(this).attr('data-f')); });
   $('#ae-files').on('click', '.ae-opts', function(){ dialog($(this).attr('data-f')); });
   $('#ae-files').on('click', '.ae-ls', function(){ contents($(this).attr('data-f'), ''); });
+  $('#ae-files').on('click', '.ae-cmp', function(){ compressDialog([$(this).attr('data-f')]); });
+  $('#ae-files').on('change', '.ae-sel', updateSel);
+  $('#ae-all').on('change', function(){ $('#ae-files .ae-sel').prop('checked', this.checked); updateSel(); });
+  $('#ae-csel').on('click', function(){ var s = selected(); if (s.length) compressDialog(s); });
 
   /* ---------- jobs ---------- */
   function start(opts){
@@ -197,6 +211,7 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
       var st = stateText[j.state] || j.state;
       if (j.mode === 't' && j.state === 'running') st = T('st_testing');
       if (j.mode === 't' && j.state === 'done') st = T('st_test_ok');
+      if (j.mode === 'c' && j.state === 'running') st = T('st_compressing');
       var pct = j.percent == null ? (run ? 0 : 100) : j.percent;
       var took = j.started ? dur((j.ended || now) - j.started) : '';
       var name = j.archive.split('/').pop();
@@ -290,6 +305,55 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
     if (o.focusPassword) $('#ae-pw').focus();
   }
 
+  function compressDialog(paths){
+    var p = $.extend({cformat: '7z', clevel: 'normal', chown: true, notify: true}, prefs());
+    var dir = paths[0].replace(/\/[^\/]+$/, ''), first = paths[0].split('/').pop();
+    var name = paths.length === 1 ? first : (dir.split('/').pop() || 'archive');
+    var fmts = ['7z', 'zip', 'tar', 'tar.gz', 'tar.zst', 'tar.xz'];
+    var splits = [['', T('sp_none')], ['100m', '100 MB'], ['700m', '700 MB'], ['1g', '1 GB'], ['4g', '4 GB'], ['custom', T('sp_custom')]];
+    modal('<h3>' + esc(paths.length === 1 ? T('c_title', first) : T('c_title_n', paths.length)) + '</h3>'
+      + (paths.length > 1 ? '<div class="ae-hint" style="margin:0 0 8px">' + paths.map(function(x){ return esc(x.split('/').pop()); }).join(', ') + '</div>' : '')
+      + '<div class="ae-row"><label>' + T('c_name') + '</label><input type="text" id="ae-cname" spellcheck="false" value="' + esc(name) + '"></div>'
+      + '<div class="ae-row"><label>' + T('c_dest') + '</label><div class="ae-inline"><input type="text" id="ae-dest" spellcheck="false" value="' + esc(dir) + '"><button type="button" id="ae-pick">' + T('choose') + '</button></div></div>'
+      + '<div class="ae-picker" id="ae-picker"></div>'
+      + '<div class="ae-row"><label>' + T('c_format') + '</label><select id="ae-cfmt">' + fmts.map(function(f){ return '<option value="' + f + '">.' + f + '</option>'; }).join('') + '</select></div>'
+      + '<div class="ae-row"><label>' + T('c_level') + '</label><select id="ae-clvl"><option value="store">' + T('lv_store') + '</option><option value="fast">' + T('lv_fast') + '</option><option value="normal">' + T('lv_normal') + '</option><option value="max">' + T('lv_max') + '</option></select></div>'
+      + '<div class="ae-row ae-c7"><label>' + T('c_split') + '</label><div class="ae-inline"><select id="ae-csplit">' + splits.map(function(s){ return '<option value="' + s[0] + '">' + esc(s[1]) + '</option>'; }).join('') + '</select><input type="text" id="ae-csplitc" placeholder="2g" style="display:none;max-width:110px"></div></div>'
+      + '<div class="ae-row ae-c7"><label>' + T('password') + '</label><div class="ae-inline"><input type="password" id="ae-pw" autocomplete="new-password" placeholder="' + esc(T('c_pw_hint')) + '"><button type="button" id="ae-eye" title="' + esc(T('show')) + '"><i class="fa fa-eye"></i></button></div></div>'
+      + '<div class="ae-hint ae-c7" id="ae-cpwnote"></div>'
+      + '<div class="ae-row ae-c7z"><label></label><label><input type="checkbox" id="ae-cenc" checked> ' + T('c_encnames') + '</label></div>'
+      + '<div class="ae-hint" id="ae-cna" style="display:none">' + T('c_pw_na') + '</div>'
+      + '<div class="ae-row"><label>' + T('options') + '</label><div class="ae-checks">'
+      + '<label><input type="checkbox" id="ae-chown"' + (p.chown ? ' checked' : '') + '> ' + T('opt_chown') + '</label>'
+      + '<label><input type="checkbox" id="ae-notify"' + (p.notify ? ' checked' : '') + '> ' + T('opt_notify') + '</label>'
+      + '</div></div>'
+      + '<div class="ae-hint" id="ae-final"></div>'
+      + '<div class="ae-foot"><button type="button" id="ae-cancel">' + T('cancel') + '</button><button type="button" id="ae-ok"><strong>' + T('c_go') + '</strong></button></div>');
+    $('#ae-cfmt').val(p.cformat); $('#ae-clvl').val(p.clevel);
+    function upd(){
+      var f = $('#ae-cfmt').val(), pwok = f === '7z' || f === 'zip';
+      $('.ae-c7').toggle(pwok); $('.ae-c7z').toggle(f === '7z'); $('#ae-cna').toggle(!pwok);
+      $('#ae-csplitc').toggle($('#ae-csplit').val() === 'custom');
+      $('#ae-cpwnote').text(f === 'zip' && $('#ae-pw').val() ? T('c_zip_note') : '');
+      var n = $('#ae-cname').val().replace(/\.(7z|zip|tar(\.(gz|zst|xz))?)$/i, '');
+      $('#ae-final').text(T('c_will', join($('#ae-dest').val(), n + '.' + f) + ($('#ae-csplit').val() && pwok ? '.001, .002…' : '')));
+    }
+    $('#ae-cfmt, #ae-csplit').on('change', upd); $('#ae-cname, #ae-dest, #ae-pw').on('input', upd); upd();
+    $('#ae-eye').on('click', function(){ var x = $('#ae-pw'); x.attr('type', x.attr('type') === 'password' ? 'text' : 'password'); });
+    $('#ae-pick').on('click', function(){ var x = $('#ae-picker'); if (x.is(':visible')) x.hide(); else { x.show(); pick($('#ae-dest').val()); } });
+    $('#ae-cancel').on('click', closeModal);
+    $('#ae-ok').on('click', function(){
+      var f = $('#ae-cfmt').val(), sp = $('#ae-csplit').val();
+      savePrefs($.extend(prefs(), {cformat: f, clevel: $('#ae-clvl').val(), chown: $('#ae-chown').prop('checked'), notify: $('#ae-notify').prop('checked')}));
+      api('compress', {paths: paths, dest: $('#ae-dest').val(), name: $('#ae-cname').val(), format: f, level: $('#ae-clvl').val(),
+        split: sp === 'custom' ? $('#ae-csplitc').val() : sp, password: $('#ae-pw').val(), encnames: $('#ae-cenc').prop('checked') ? 1 : 0,
+        chown: $('#ae-chown').prop('checked') ? 1 : 0, notify: $('#ae-notify').prop('checked') ? 1 : 0})
+        .done(function(){ closeModal(); $('#ae-files .ae-sel').prop('checked', false); updateSel(); refreshJobs(); })
+        .fail(function(e){ alert(e.error); });
+    });
+    $('#ae-cname').focus();
+  }
+
   function pick(path){
     var box = $('#ae-picker');
     box.html('<div class="ae-muted">' + T('loading') + '</div>');
@@ -324,5 +388,6 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
   var qs = new URLSearchParams(location.search);
   if (qs.get('open')) dialog(qs.get('open'));
   else if (qs.get('list')) contents(qs.get('list'), '');
+  else if (qs.getAll('compress').length) compressDialog(qs.getAll('compress'));
 })();
 </script>

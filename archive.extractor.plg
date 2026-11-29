@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "archive.extractor">
 <!ENTITY author    "viktortrass">
-<!ENTITY version   "2026.11.29b">
+<!ENTITY version   "2026.11.29c">
 <!ENTITY launch    "Tools/ArchiveExtractor">
 <!ENTITY gitURL    "https://raw.githubusercontent.com/viktortrass/unraid-archive-extractor/main">
 <!ENTITY pluginURL "&gitURL;/&name;.plg">
@@ -16,6 +16,10 @@
         support="https://github.com/viktortrass/unraid-archive-extractor/issues">
 
 <CHANGES>
+###2026.11.29c
+- New: compress files and folders into .7z, .zip, .tar, .tar.gz, .tar.zst or .tar.xz, with compression level, optional password (7z/zip, AES-256), hidden file names (7z) and split parts.
+- Multiple selection in the plugin file browser; "Compress…" in the right-click menu for files and folders.
+
 ###2026.11.29b
 - Option to turn off the right-click menu entries in the Unraid file browser.
 - Code comments and changelog in English; Community Applications files (icon, profile, template).
@@ -79,6 +83,9 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
 #ae td.ae-act{white-space:nowrap;text-align:right}
 #ae td.ae-act button{margin:0 0 0 4px;padding:3px 10px;min-width:0;font-size:.95em}
 #ae .ae-vol{opacity:.5}
+#ae .ae-chk{width:24px;padding-right:0}
+#ae .ae-chk input{margin:0}
+#ae th.ae-act button{margin:0;padding:3px 10px;min-width:0;font-size:.9em}
 #ae .ae-muted{opacity:.6}
 #ae .ae-pill{display:inline-block;font-size:.8em;padding:0 6px;border-radius:8px;border:1px solid rgba(128,128,128,.4);margin-left:6px;opacity:.8}
 #ae .ae-scroll{max-height:55vh;overflow:auto;border:1px solid rgba(128,128,128,.2);border-radius:4px}
@@ -133,8 +140,8 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
       <div class="ae-crumbs" id="ae-crumbs"></div>
       <div class="ae-scroll">
         <table class="ae-list">
-          <thead><tr><th><?=ae_h('col_name')?></th><th style="text-align:right"><?=ae_h('col_size')?></th><th style="text-align:right"><?=ae_h('col_date')?></th><th></th></tr></thead>
-          <tbody id="ae-files"><tr><td colspan="4" class="ae-muted"><?=ae_h('loading')?></td></tr></tbody>
+          <thead><tr><th class="ae-chk"><input type="checkbox" id="ae-all"></th><th><?=ae_h('col_name')?></th><th style="text-align:right"><?=ae_h('col_size')?></th><th style="text-align:right"><?=ae_h('col_date')?></th><th class="ae-act"><button type="button" id="ae-csel" disabled><i class="fa fa-compress"></i> <?=ae_h('compress_sel')?></button></th></tr></thead>
+          <tbody id="ae-files"><tr><td colspan="5" class="ae-muted"><?=ae_h('loading')?></td></tr></tbody>
         </table>
       </div>
     </div>
@@ -187,8 +194,15 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
     });
     $('#ae-crumbs').html(html.replace(/^ \/ /, '/'));
   }
+  function row(full, cls, nameHtml, sz, mtime, actions){
+    return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td class="ae-chk"><input type="checkbox" class="ae-sel" data-f="' + esc(full) + '"></td>'
+      + '<td class="ae-name">' + nameHtml + '</td><td class="ae-num">' + size(sz) + '</td><td class="ae-num">' + date(mtime) + '</td>'
+      + '<td class="ae-act">' + actions + '<button type="button" class="ae-cmp" data-f="' + esc(full) + '" title="' + esc(T('compress_tip')) + '"><i class="fa fa-compress"></i></button></td></tr>';
+  }
+  function selected(){ return $('#ae-files .ae-sel:checked').map(function(){ return $(this).attr('data-f'); }).get(); }
+  function updateSel(){ var n = selected().length; $('#ae-csel').prop('disabled', !n); $('#ae-all').prop('checked', n && n === $('#ae-files .ae-sel').length); }
   function load(path){
-    $('#ae-files').html('<tr><td colspan="4" class="ae-muted">' + T('loading') + '</td></tr>');
+    $('#ae-files').html('<tr><td colspan="5" class="ae-muted">' + T('loading') + '</td></tr>');
     api('browse', {path: path}).done(function(r){
       cur = r.path; $('#ae-path').val(cur); crumbs(cur);
       history.replaceState(null, '', location.pathname + '?path=' + encodeURIComponent(cur));
@@ -196,22 +210,22 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
       r.entries.forEach(function(e){
         var full = join(cur, e.name);
         if (e.kind === 'dir') {
-          rows += '<tr><td class="ae-name"><i class="fa fa-folder-o"></i> <a data-dir="' + esc(full) + '">' + esc(e.name) + '</a></td><td></td><td class="ae-num">' + date(e.mtime) + '</td><td></td></tr>';
+          rows += row(full, '', '<i class="fa fa-folder-o"></i> <a data-dir="' + esc(full) + '">' + esc(e.name) + '</a>', null, e.mtime, '');
         } else if (e.kind === 'archive' || e.kind === 'first') {
-          rows += '<tr><td class="ae-name"><i class="fa fa-file-archive-o"></i> ' + esc(e.name) + (e.kind === 'first' ? '<span class="ae-pill">' + T('multipart') + '</span>' : '') + '</td>'
-            + '<td class="ae-num">' + size(e.size) + '</td><td class="ae-num">' + date(e.mtime) + '</td>'
-            + '<td class="ae-act"><button type="button" class="ae-here" data-f="' + esc(full) + '" title="' + esc(T('extract_here_tip')) + '">' + T('extract_here') + '</button>'
+          rows += row(full, '', '<i class="fa fa-file-archive-o"></i> ' + esc(e.name) + (e.kind === 'first' ? '<span class="ae-pill">' + T('multipart') + '</span>' : ''), e.size, e.mtime,
+            '<button type="button" class="ae-here" data-f="' + esc(full) + '" title="' + esc(T('extract_here_tip')) + '">' + T('extract_here') + '</button>'
             + '<button type="button" class="ae-opts" data-f="' + esc(full) + '">' + T('extract_opts') + '</button>'
-            + '<button type="button" class="ae-ls" data-f="' + esc(full) + '" title="' + esc(T('contents_tip')) + '"><i class="fa fa-list"></i></button></td></tr>';
+            + '<button type="button" class="ae-ls" data-f="' + esc(full) + '" title="' + esc(T('contents_tip')) + '"><i class="fa fa-list"></i></button>');
         } else if (e.kind === 'volume') {
-          if (!only) rows += '<tr class="ae-vol"><td class="ae-name"><i class="fa fa-file-o"></i> ' + esc(e.name) + '<span class="ae-pill">' + T('volume') + '</span></td><td class="ae-num">' + size(e.size) + '</td><td class="ae-num">' + date(e.mtime) + '</td><td></td></tr>';
+          if (!only) rows += row(full, 'ae-vol', '<i class="fa fa-file-o"></i> ' + esc(e.name) + '<span class="ae-pill">' + T('volume') + '</span>', e.size, e.mtime, '');
         } else if (!only) {
-          rows += '<tr class="ae-muted"><td class="ae-name"><i class="fa fa-file-o"></i> ' + esc(e.name) + '</td><td class="ae-num">' + size(e.size) + '</td><td class="ae-num">' + date(e.mtime) + '</td><td></td></tr>';
+          rows += row(full, '', '<i class="fa fa-file-o"></i> ' + esc(e.name), e.size, e.mtime, '');
         }
       });
-      if (r.truncated) rows += '<tr><td colspan="4" class="ae-muted">' + T('too_many') + '</td></tr>';
-      $('#ae-files').html(rows || '<tr><td colspan="4" class="ae-muted">' + T('empty_dir') + '</td></tr>');
-    }).fail(function(e){ $('#ae-files').html('<tr><td colspan="4" style="color:#d9534f">' + esc(e.error) + '</td></tr>'); });
+      if (r.truncated) rows += '<tr><td colspan="5" class="ae-muted">' + T('too_many') + '</td></tr>';
+      $('#ae-files').html(rows || '<tr><td colspan="5" class="ae-muted">' + T('empty_dir') + '</td></tr>');
+      updateSel();
+    }).fail(function(e){ $('#ae-files').html('<tr><td colspan="5" style="color:#d9534f">' + esc(e.error) + '</td></tr>'); });
   }
 
   $('#ae-go').on('click', function(){ load($('#ae-path').val()); });
@@ -225,6 +239,10 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
   $('#ae-files').on('click', '.ae-here', function(){ quick($(this).attr('data-f')); });
   $('#ae-files').on('click', '.ae-opts', function(){ dialog($(this).attr('data-f')); });
   $('#ae-files').on('click', '.ae-ls', function(){ contents($(this).attr('data-f'), ''); });
+  $('#ae-files').on('click', '.ae-cmp', function(){ compressDialog([$(this).attr('data-f')]); });
+  $('#ae-files').on('change', '.ae-sel', updateSel);
+  $('#ae-all').on('change', function(){ $('#ae-files .ae-sel').prop('checked', this.checked); updateSel(); });
+  $('#ae-csel').on('click', function(){ var s = selected(); if (s.length) compressDialog(s); });
 
   /* ---------- jobs ---------- */
   function start(opts){
@@ -246,6 +264,7 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
       var st = stateText[j.state] || j.state;
       if (j.mode === 't' && j.state === 'running') st = T('st_testing');
       if (j.mode === 't' && j.state === 'done') st = T('st_test_ok');
+      if (j.mode === 'c' && j.state === 'running') st = T('st_compressing');
       var pct = j.percent == null ? (run ? 0 : 100) : j.percent;
       var took = j.started ? dur((j.ended || now) - j.started) : '';
       var name = j.archive.split('/').pop();
@@ -339,6 +358,55 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
     if (o.focusPassword) $('#ae-pw').focus();
   }
 
+  function compressDialog(paths){
+    var p = $.extend({cformat: '7z', clevel: 'normal', chown: true, notify: true}, prefs());
+    var dir = paths[0].replace(/\/[^\/]+$/, ''), first = paths[0].split('/').pop();
+    var name = paths.length === 1 ? first : (dir.split('/').pop() || 'archive');
+    var fmts = ['7z', 'zip', 'tar', 'tar.gz', 'tar.zst', 'tar.xz'];
+    var splits = [['', T('sp_none')], ['100m', '100 MB'], ['700m', '700 MB'], ['1g', '1 GB'], ['4g', '4 GB'], ['custom', T('sp_custom')]];
+    modal('<h3>' + esc(paths.length === 1 ? T('c_title', first) : T('c_title_n', paths.length)) + '</h3>'
+      + (paths.length > 1 ? '<div class="ae-hint" style="margin:0 0 8px">' + paths.map(function(x){ return esc(x.split('/').pop()); }).join(', ') + '</div>' : '')
+      + '<div class="ae-row"><label>' + T('c_name') + '</label><input type="text" id="ae-cname" spellcheck="false" value="' + esc(name) + '"></div>'
+      + '<div class="ae-row"><label>' + T('c_dest') + '</label><div class="ae-inline"><input type="text" id="ae-dest" spellcheck="false" value="' + esc(dir) + '"><button type="button" id="ae-pick">' + T('choose') + '</button></div></div>'
+      + '<div class="ae-picker" id="ae-picker"></div>'
+      + '<div class="ae-row"><label>' + T('c_format') + '</label><select id="ae-cfmt">' + fmts.map(function(f){ return '<option value="' + f + '">.' + f + '</option>'; }).join('') + '</select></div>'
+      + '<div class="ae-row"><label>' + T('c_level') + '</label><select id="ae-clvl"><option value="store">' + T('lv_store') + '</option><option value="fast">' + T('lv_fast') + '</option><option value="normal">' + T('lv_normal') + '</option><option value="max">' + T('lv_max') + '</option></select></div>'
+      + '<div class="ae-row ae-c7"><label>' + T('c_split') + '</label><div class="ae-inline"><select id="ae-csplit">' + splits.map(function(s){ return '<option value="' + s[0] + '">' + esc(s[1]) + '</option>'; }).join('') + '</select><input type="text" id="ae-csplitc" placeholder="2g" style="display:none;max-width:110px"></div></div>'
+      + '<div class="ae-row ae-c7"><label>' + T('password') + '</label><div class="ae-inline"><input type="password" id="ae-pw" autocomplete="new-password" placeholder="' + esc(T('c_pw_hint')) + '"><button type="button" id="ae-eye" title="' + esc(T('show')) + '"><i class="fa fa-eye"></i></button></div></div>'
+      + '<div class="ae-hint ae-c7" id="ae-cpwnote"></div>'
+      + '<div class="ae-row ae-c7z"><label></label><label><input type="checkbox" id="ae-cenc" checked> ' + T('c_encnames') + '</label></div>'
+      + '<div class="ae-hint" id="ae-cna" style="display:none">' + T('c_pw_na') + '</div>'
+      + '<div class="ae-row"><label>' + T('options') + '</label><div class="ae-checks">'
+      + '<label><input type="checkbox" id="ae-chown"' + (p.chown ? ' checked' : '') + '> ' + T('opt_chown') + '</label>'
+      + '<label><input type="checkbox" id="ae-notify"' + (p.notify ? ' checked' : '') + '> ' + T('opt_notify') + '</label>'
+      + '</div></div>'
+      + '<div class="ae-hint" id="ae-final"></div>'
+      + '<div class="ae-foot"><button type="button" id="ae-cancel">' + T('cancel') + '</button><button type="button" id="ae-ok"><strong>' + T('c_go') + '</strong></button></div>');
+    $('#ae-cfmt').val(p.cformat); $('#ae-clvl').val(p.clevel);
+    function upd(){
+      var f = $('#ae-cfmt').val(), pwok = f === '7z' || f === 'zip';
+      $('.ae-c7').toggle(pwok); $('.ae-c7z').toggle(f === '7z'); $('#ae-cna').toggle(!pwok);
+      $('#ae-csplitc').toggle($('#ae-csplit').val() === 'custom');
+      $('#ae-cpwnote').text(f === 'zip' && $('#ae-pw').val() ? T('c_zip_note') : '');
+      var n = $('#ae-cname').val().replace(/\.(7z|zip|tar(\.(gz|zst|xz))?)$/i, '');
+      $('#ae-final').text(T('c_will', join($('#ae-dest').val(), n + '.' + f) + ($('#ae-csplit').val() && pwok ? '.001, .002…' : '')));
+    }
+    $('#ae-cfmt, #ae-csplit').on('change', upd); $('#ae-cname, #ae-dest, #ae-pw').on('input', upd); upd();
+    $('#ae-eye').on('click', function(){ var x = $('#ae-pw'); x.attr('type', x.attr('type') === 'password' ? 'text' : 'password'); });
+    $('#ae-pick').on('click', function(){ var x = $('#ae-picker'); if (x.is(':visible')) x.hide(); else { x.show(); pick($('#ae-dest').val()); } });
+    $('#ae-cancel').on('click', closeModal);
+    $('#ae-ok').on('click', function(){
+      var f = $('#ae-cfmt').val(), sp = $('#ae-csplit').val();
+      savePrefs($.extend(prefs(), {cformat: f, clevel: $('#ae-clvl').val(), chown: $('#ae-chown').prop('checked'), notify: $('#ae-notify').prop('checked')}));
+      api('compress', {paths: paths, dest: $('#ae-dest').val(), name: $('#ae-cname').val(), format: f, level: $('#ae-clvl').val(),
+        split: sp === 'custom' ? $('#ae-csplitc').val() : sp, password: $('#ae-pw').val(), encnames: $('#ae-cenc').prop('checked') ? 1 : 0,
+        chown: $('#ae-chown').prop('checked') ? 1 : 0, notify: $('#ae-notify').prop('checked') ? 1 : 0})
+        .done(function(){ closeModal(); $('#ae-files .ae-sel').prop('checked', false); updateSel(); refreshJobs(); })
+        .fail(function(e){ alert(e.error); });
+    });
+    $('#ae-cname').focus();
+  }
+
   function pick(path){
     var box = $('#ae-picker');
     box.html('<div class="ae-muted">' + T('loading') + '</div>');
@@ -373,6 +441,7 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
   var qs = new URLSearchParams(location.search);
   if (qs.get('open')) dialog(qs.get('open'));
   else if (qs.get('list')) contents(qs.get('list'), '');
+  else if (qs.getAll('compress').length) compressDialog(qs.getAll('compress'));
 })();
 </script>
 ]]></INLINE>
@@ -385,11 +454,11 @@ Link='nav-user'
 <?php
 require_once '/usr/local/emhttp/plugins/archive.extractor/include/i18n.php';
 $ae_lang = ae_lang();
-$ae_s = array_intersect_key(ae_strings($ae_lang), array_flip(['title', 'section', 'extract_here', 'extract_opts', 'contents_tip', 'extracting', 'extracting_to', 'view_progress', 'close']));
+$ae_s = array_intersect_key(ae_strings($ae_lang), array_flip(['title', 'section', 'extract_here', 'extract_opts', 'contents_tip', 'compress', 'extracting', 'extracting_to', 'view_progress', 'close']));
 ?>
 <script>
 /* Archive Extractor:
- * 1) adds "Extract here", "Extract…" and "View contents" to the right-click menu of the
+ * 1) adds "Extract here", "Extract…", "View contents" and "Compress…" to the right-click menu of the
  *    Unraid file browser (Main/Shares > Browse), if enabled in the plugin settings;
  * 2) in languages other than English, translates the plugin name in the menus
  *    (the page Title is in English and Unraid only translates it through its language packs). */
@@ -442,25 +511,34 @@ $(function(){
     }, 'json');
   }
 
-  var original = window.fileContextMenu;
-  window.fileContextMenu = function(id, button){
-    var file = $('#' + String(id).replace('name', 'row')).attr('data') || '';
-    var attach = context.attach;
-    if (file && extractable(file.split('/').pop())) {
-      context.attach = function(sel, opts){
-        if (opts.length && opts[0].header) {
-          opts.push({header: T('section')});
-          opts.push({text: T('extract_here'), icon: 'fa-file-archive-o', action: function(e){ e.preventDefault(); extractHere(file); }});
-          opts.push({text: T('extract_opts'), icon: 'fa-sliders', action: function(e){ e.preventDefault();
-            location.href = TOOL + '?path=' + encodeURIComponent(dirOf(file)) + '&open=' + encodeURIComponent(file); }});
-          opts.push({text: T('contents_tip'), icon: 'fa-list', action: function(e){ e.preventDefault();
-            location.href = TOOL + '?path=' + encodeURIComponent(dirOf(file)) + '&list=' + encodeURIComponent(file); }});
-        }
-        return attach.apply(this, arguments);
-      };
-    }
-    try { return original.apply(this, arguments); } finally { context.attach = attach; }
-  };
+  function go(param, file){ location.href = TOOL + '?path=' + encodeURIComponent(dirOf(file)) + '&' + param + '=' + encodeURIComponent(file); }
+
+  // Wraps one of the Unraid menu builders: while it runs, context.attach gets our entries appended.
+  function hook(fnName){
+    var original = window[fnName];
+    if (typeof original !== 'function') return;
+    window[fnName] = function(id, button){
+      var file = ($('#' + String(id).replace('name', 'row')).attr('data') || '').replace(/\/+$/, '');
+      var attach = context.attach;
+      if (file && file.split('/').length > 3) {
+        context.attach = function(sel, opts){
+          if (opts.length && opts[0].header) {
+            opts.push({header: T('title')});
+            if (fnName === 'fileContextMenu' && extractable(file.split('/').pop())) {
+              opts.push({text: T('extract_here'), icon: 'fa-file-archive-o', action: function(e){ e.preventDefault(); extractHere(file); }});
+              opts.push({text: T('extract_opts'), icon: 'fa-sliders', action: function(e){ e.preventDefault(); go('open', file); }});
+              opts.push({text: T('contents_tip'), icon: 'fa-list', action: function(e){ e.preventDefault(); go('list', file); }});
+            }
+            opts.push({text: T('compress'), icon: 'fa-compress', action: function(e){ e.preventDefault(); go('compress', file); }});
+          }
+          return attach.apply(this, arguments);
+        };
+      }
+      try { return original.apply(this, arguments); } finally { context.attach = attach; }
+    };
+  }
+  hook('fileContextMenu');
+  hook('folderContextMenu');
 });
 </script>
 ]]></INLINE>
@@ -763,6 +841,63 @@ case 'remove': {
   out(['ok' => true]);
 }
 
+case 'compress': {
+  $paths = (array)($_POST['paths'] ?? []);
+  if (!$paths) fail(T('bad_source'));
+  $base = null; $names = [];
+  foreach ($paths as $p) {
+    $r = safe_path($p);
+    if ($r === false || $r === '/mnt' || substr_count($r, '/') < 3) fail(T('bad_source'));
+    if ($base === null) $base = dirname($r);
+    elseif (dirname($r) !== $base) fail(T('same_folder'));
+    $names[] = basename($r);
+  }
+  $names = array_values(array_unique($names));
+  $formats = ['7z' => '.7z', 'zip' => '.zip', 'tar' => '.tar', 'tar.gz' => '.tar.gz', 'tar.zst' => '.tar.zst', 'tar.xz' => '.tar.xz'];
+  $format = $_POST['format'] ?? '7z';
+  if (!isset($formats[$format])) fail(T('unknown'));
+  $level = in_array($_POST['level'] ?? '', ['store', 'fast', 'normal', 'max'], true) ? $_POST['level'] : 'normal';
+  $dest = safe_path($_POST['dest'] ?? '', false);
+  if ($dest === false || in_array($dest, ['/mnt', '/mnt/user', '/mnt/user0', '/mnt/disks', '/mnt/remotes'], true)) fail(T('bad_dest'));
+  foreach ($names as $n) {
+    $src = "$base/$n";
+    if ($dest === $src || strpos($dest . '/', $src . '/') === 0) fail(T('dest_inside'));
+  }
+  $name = trim(str_replace(['/', "\0"], '', (string)($_POST['name'] ?? '')));
+  $name = preg_replace('/(\.(7z|zip|tar(\.(gz|zst|xz))?))$/i', '', $name);
+  if ($name === '' || $name === '.' || $name === '..') fail(T('bad_name'));
+  $split = '';
+  if (in_array($format, ['7z', 'zip'], true) && preg_match('/^\s*(\d+)\s*([kmg])\s*$/i', (string)($_POST['split'] ?? ''), $m) && (int)$m[1] > 0)
+    $split = (int)$m[1] . strtolower($m[2]);
+  $pw = in_array($format, ['7z', 'zip'], true) ? (string)($_POST['password'] ?? '') : '';
+  // Never overwrite: "name (2).7z", "name (3).7z"...
+  $out = "$dest/$name" . $formats[$format];
+  for ($i = 2; file_exists($out) || file_exists("$out.001"); $i++) $out = "$dest/$name ($i)" . $formats[$format];
+  if (!is_executable(BIN)) fail(T('no7z_api'));
+
+  @mkdir(JOBS, 0700, true);
+  $id = date('Ymd-His') . '-' . bin2hex(random_bytes(3));
+  $d = JOBS . "/$id";
+  mkdir($d, 0700);
+  $params = [
+    'archive' => $out, 'dest' => $out, 'mode' => 'c', 'base' => $base, 'format' => $format, 'level' => $level,
+    'split' => $split, 'encnames' => !empty($_POST['encnames']) ? '1' : '0',
+    'chown' => !empty($_POST['chown']) ? '1' : '0', 'notify' => !empty($_POST['notify']) ? '1' : '0', 'lang' => $LANG,
+  ];
+  $txt = '';
+  foreach ($params as $k => $v) $txt .= $k . '=' . base64_encode($v) . "\n";
+  file_put_contents("$d/params", $txt);
+  file_put_contents("$d/sources", implode("\0", $names) . "\0");
+  if ($pw !== '') {
+    touch("$d/password"); chmod("$d/password", 0600);
+    file_put_contents("$d/password", "$pw\n$pw\n");   // 7-Zip asks for it twice
+    file_put_contents("$d/hadpassword", '1');
+  }
+  file_put_contents("$d/state", "queued\n");
+  exec('/usr/bin/setsid -f /bin/bash ' . escapeshellarg(RUNNER) . ' ' . escapeshellarg($id) . ' >/dev/null 2>&1 </dev/null');
+  out(['id' => $id, 'dest' => $out]);
+}
+
 case 'settings': {
   $cfg = ae_cfg();
   if (isset($_POST['context_menu'])) {
@@ -846,6 +981,15 @@ function ae_strings($lang) {
       'section' => 'Archive', 'extracting' => 'Extracting…', 'extracting_to' => 'Extracting to<br><b>%s</b>',
       'view_progress' => 'View progress',
       'opt_context' => 'Show in the right-click menu of the Unraid file browser',
+      'compress' => 'Compress…', 'compress_sel' => 'Compress selected', 'compress_tip' => 'Create an archive with this',
+      'c_title' => 'Compress “%s”', 'c_title_n' => 'Compress %s items', 'c_name' => 'Archive name', 'c_dest' => 'Save in',
+      'c_format' => 'Format', 'c_level' => 'Compression', 'lv_store' => 'None (store only)', 'lv_fast' => 'Fast',
+      'lv_normal' => 'Normal', 'lv_max' => 'Maximum (slow)', 'c_split' => 'Split into parts', 'sp_none' => 'No',
+      'sp_custom' => 'Other size (e.g. 2g, 500m)', 'c_encnames' => 'Also hide the file names (7z only)',
+      'c_pw_hint' => 'Leave it empty for no password', 'c_pw_na' => 'Passwords only work with 7z and zip',
+      'c_will' => 'Will create: %s', 'c_go' => 'Compress', 'st_compressing' => 'Compressing', 'c_zip_note' => 'AES-256 encryption: open it with 7-Zip, WinRAR or macOS/Linux tools.',
+      'bad_source' => 'Invalid file or folder to compress', 'same_folder' => 'Everything you compress together must be in the same folder',
+      'bad_name' => 'Invalid archive name', 'dest_inside' => 'The archive cannot be saved inside the folder you are compressing',
       // API
       'bad_folder' => 'Invalid folder (it must be inside /mnt)', 'cant_read_dir' => 'Cannot read the folder',
       'bad_archive' => 'Invalid archive', 'enc_list' => "The archive's file list is encrypted: enter the password.",
@@ -888,6 +1032,15 @@ function ae_strings($lang) {
       'section' => 'Comprimido', 'extracting' => 'Extrayendo…', 'extracting_to' => 'Se está extrayendo en<br><b>%s</b>',
       'view_progress' => 'Ver progreso',
       'opt_context' => 'Mostrar en el clic derecho del explorador de Unraid',
+      'compress' => 'Comprimir…', 'compress_sel' => 'Comprimir seleccionados', 'compress_tip' => 'Crear un archivo comprimido con esto',
+      'c_title' => 'Comprimir «%s»', 'c_title_n' => 'Comprimir %s elementos', 'c_name' => 'Nombre del archivo', 'c_dest' => 'Guardar en',
+      'c_format' => 'Formato', 'c_level' => 'Compresión', 'lv_store' => 'Ninguna (solo guardar)', 'lv_fast' => 'Rápida',
+      'lv_normal' => 'Normal', 'lv_max' => 'Máxima (lenta)', 'c_split' => 'Dividir en partes', 'sp_none' => 'No',
+      'sp_custom' => 'Otro tamaño (p. ej. 2g, 500m)', 'c_encnames' => 'Ocultar también los nombres de los ficheros (solo 7z)',
+      'c_pw_hint' => 'Déjala vacía para no poner contraseña', 'c_pw_na' => 'La contraseña solo funciona con 7z y zip',
+      'c_will' => 'Se creará: %s', 'c_go' => 'Comprimir', 'st_compressing' => 'Comprimiendo', 'c_zip_note' => 'Cifrado AES-256: se abre con 7-Zip, WinRAR o las herramientas de macOS/Linux.',
+      'bad_source' => 'Fichero o carpeta no válido para comprimir', 'same_folder' => 'Todo lo que comprimas junto tiene que estar en la misma carpeta',
+      'bad_name' => 'Nombre de archivo no válido', 'dest_inside' => 'El archivo no se puede guardar dentro de la carpeta que estás comprimiendo',
       // API
       'bad_folder' => 'Carpeta no válida (tiene que estar dentro de /mnt)', 'cant_read_dir' => 'No se puede leer la carpeta',
       'bad_archive' => 'Archivo no válido', 'enc_list' => 'El archivo tiene la lista de ficheros cifrada: escribe la contraseña.',
@@ -910,7 +1063,7 @@ function ae_t($lang, $key, ...$args) {
 <FILE Name="/usr/local/emhttp/plugins/archive.extractor/scripts/extract.sh" Mode="0755">
 <INLINE><![CDATA[
 #!/bin/bash
-# Archive Extractor for Unraid: runs one extraction or test job.
+# Archive Extractor for Unraid: runs one extraction, test or compression job.
 # Usage: extract.sh <job-id>
 # api.php leaves the parameters in /tmp/archive.extractor/jobs/<id>/params
 # (one KEY=base64-value line per parameter).
@@ -930,7 +1083,7 @@ setstate() { printf '%s\n' "$1" > state.tmp && mv -f state.tmp state; }
 
 ARCHIVE=$(get archive)
 DEST=$(get dest)
-MODE=$(get mode)            # x = extract, t = test
+MODE=$(get mode)            # x = extract, t = test, c = compress
 OVERWRITE=$(get overwrite)  # skip | overwrite | rename
 CHOWN=$(get chown)          # 1 = set owner nobody:users
 DELETE=$(get delete)        # 1 = delete the archive and its parts if all went well
@@ -950,7 +1103,9 @@ if [[ "$UILANG" == es ]]; then
     [missing]="ERROR: falta alguna parte del archivo (¿descarga incompleta?)." [rc]="ERROR: 7-Zip terminó con código %s."
     [n_done]="Listo: %s" [n_test]="Prueba correcta" [n_to]="Extraído en %s" [n_warn]="Con avisos: %s"
     [n_warn_d]="Revisa el log en Herramientas > Extraer archivos" [n_err]="Error: %s" [n_pw]="Contraseña incorrecta o falta"
-    [n_missing]="Falta alguna parte del archivo")
+    [n_missing]="Falta alguna parte del archivo"
+    [compressing]="Comprimiendo en %s" [source]="Origen: %s" [c_ok]="Compresión terminada: %s (%s)"
+    [c_removed]="Quitado el archivo a medias." [n_c_to]="Creado %s")
 else
   MSG=([title]="Archive Extractor" [noarchive]="ERROR: the archive does not exist: %s" [nobin]="ERROR: the 7-Zip binary is missing (%s). Reinstall the plugin."
     [testing]="Testing %s" [extracting]="Extracting %s" [dest]="Destination: %s" [nodest]="ERROR: could not create the destination folder"
@@ -960,7 +1115,9 @@ else
     [missing]="ERROR: a part of the archive is missing (incomplete download?)." [rc]="ERROR: 7-Zip exited with code %s."
     [n_done]="Done: %s" [n_test]="Test passed" [n_to]="Extracted to %s" [n_warn]="Warnings: %s"
     [n_warn_d]="Check the log in Tools > Archive Extractor" [n_err]="Error: %s" [n_pw]="Wrong or missing password"
-    [n_missing]="A part of the archive is missing")
+    [n_missing]="A part of the archive is missing"
+    [compressing]="Compressing into %s" [source]="Source: %s" [c_ok]="Compression finished: %s (%s)"
+    [c_removed]="Removed the incomplete archive." [n_c_to]="Created %s")
 fi
 M() { local k=$1; shift; printf -- "${MSG[$k]}" "$@"; }
 
@@ -989,6 +1146,93 @@ filter() {
 [[ -s password ]] || printf '\n' > password
 PASSIN="$DIR/password"
 
+# ---------------------------------------------------------------- compression
+# ARCHIVE is the file to create; "sources" holds the names (NUL separated)
+# relative to BASE. api.php has already made sure ARCHIVE does not exist.
+if [[ "$MODE" == c ]]; then
+  OUT="$ARCHIVE"; BASE=$(get base); FORMAT=$(get format); LEVEL=$(get level); SPLIT=$(get split)
+  mapfile -d '' SRC < sources
+  fail() { echo 2 > exitcode; date +%s > ended; setstate error; exit 1; }
+  [[ -x "$BIN" ]] || { log "$(M nobin "$BIN")"; fail; }
+  [[ -d "$BASE" ]] || { log "$(M noarchive "$BASE")"; fail; }
+  log "$(M compressing "$OUT")"
+  for s in "${SRC[@]}"; do log "$(M source "$BASE/$s")"; done
+  mkdir -p -- "$(dirname -- "$OUT")" || { log "$(M nodest)"; fail; }
+  case "$LEVEL" in store) MX=0 ;; fast) MX=1 ;; max) MX=9 ;; *) MX=5 ;; esac
+
+  case "$FORMAT" in
+    7z|zip)
+      opts=(-t"$FORMAT" -mx"$MX" -bb1 -bsp1 -bso1 -bse1 -y)
+      [[ -n "$SPLIT" ]] && opts+=(-v"$SPLIT")
+      if [[ -s hadpassword ]]; then
+        opts+=(-p)   # 7-Zip reads it (twice) from stdin
+        [[ "$FORMAT" == 7z && "$(get encnames)" == 1 ]] && opts+=(-mhe=on)
+        [[ "$FORMAT" == zip ]] && opts+=(-mem=AES256)
+      fi
+      ( cd "$BASE" && exec "$BIN" a "${opts[@]}" -- "$OUT" "${SRC[@]}" ) < "$PASSIN" 2>&1 | filter
+      rc=${PIPESTATUS[0]}
+      ;;
+    tar*)
+      case "$FORMAT:$LEVEL" in
+        tar:*)          COMP=(cat) ;;
+        tar.gz:max)     COMP=(gzip -9) ;;
+        tar.gz:normal)  COMP=(gzip -6) ;;
+        tar.gz:*)       COMP=(gzip -1) ;;
+        tar.zst:max)    COMP=(zstd -T0 -q -19) ;;
+        tar.zst:normal) COMP=(zstd -T0 -q -3) ;;
+        tar.zst:*)      COMP=(zstd -T0 -q -1) ;;
+        tar.xz:max)     COMP=(xz -T0 -9) ;;
+        tar.xz:normal)  COMP=(xz -T0 -6) ;;
+        tar.xz:*)       COMP=(xz -T0 -1) ;;
+        *) log "$(M rc 7)"; fail ;;
+      esac
+      # GNU tar has no percentage: it reports a checkpoint every 512 records
+      # (5 MiB) and we turn that into "NN%" against the total size.
+      TOTAL=$(cd "$BASE" && du -scb -- "${SRC[@]}" 2>/dev/null | tail -1 | cut -f1)
+      ( while sleep 1; do
+          cp=$(cat "$DIR/tarcp" 2>/dev/null)
+          if [[ -n "$cp" && "${TOTAL:-0}" -gt 0 ]]; then
+            p=$(( cp * 5242880 * 100 / TOTAL )); (( p > 99 )) && p=99
+            echo " $p%" > "$DIR/progress"
+          fi
+        done ) &
+      PROG=$!
+      tar -C "$BASE" --checkpoint=512 --checkpoint-action=exec="echo \$TAR_CHECKPOINT > $DIR/tarcp" \
+          -cf - -- "${SRC[@]}" 2>> log | "${COMP[@]}" > "$OUT"
+      st=("${PIPESTATUS[@]}")
+      kill "$PROG" 2>/dev/null
+      rc=${st[0]}; (( st[1] != 0 )) && rc=2
+      ;;
+  esac
+  sleep 0.3
+  rm -f password
+  echo "$rc" > exitcode
+
+  if (( cancelled )) || [[ -f cancel ]] || (( rc >= 2 )); then
+    rm -f -- "$OUT" "$OUT".[0-9][0-9][0-9]
+    if (( cancelled )) || [[ -f cancel ]]; then
+      log "$(M cancelled)"; state=cancelled
+    else
+      log "$(M rc "$rc")"; log "$(M c_removed)"; state=error
+    fi
+  else
+    [[ "$CHOWN" == 1 ]] && chown nobody:users -- "$OUT" "$OUT".[0-9][0-9][0-9] 2>/dev/null
+    SIZE=$(du -chb -- "$OUT" "$OUT".[0-9][0-9][0-9] 2>/dev/null | tail -1 | cut -f1 | numfmt --to=iec 2>/dev/null)
+    if (( rc == 0 )); then state=done; log "$(M c_ok "$OUT" "$SIZE")"; else state=warning; log "$(M warn)"; fi
+  fi
+  date +%s > ended
+  setstate "$state"
+  if [[ "$DONOTIFY" == 1 && -x "$NOTIFY" ]]; then
+    case $state in
+      done)      "$NOTIFY" -e "$(M title)" -s "$(M n_done "$NAME")" -d "$(M n_c_to "$OUT")" -i normal ;;
+      warning)   "$NOTIFY" -e "$(M title)" -s "$(M n_warn "$NAME")" -d "$(M n_warn_d)" -i warning ;;
+      error)     "$NOTIFY" -e "$(M title)" -s "$(M n_err "$NAME")" -d "$(M rc "$rc")" -i alert ;;
+    esac
+  fi
+  exit 0
+fi
+
+# ---------------------------------------------------------------- extraction / test
 case "$OVERWRITE" in
   overwrite) AO=-aoa ;;
   rename)    AO=-aou ;;

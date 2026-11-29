@@ -9,17 +9,18 @@
   <Category>Tools:Utilities</Category>
   <MinVer>6.12.0</MinVer>
   <License>MIT</License>
-  <ExtraSearchTerms>unrar unzip 7zip 7z rar zip extract decompress unpack archive multipart</ExtraSearchTerms>
+  <ExtraSearchTerms>unrar unzip 7zip 7z rar zip extract decompress unpack compress archive multipart</ExtraSearchTerms>
   <Overview>
 Extract archives from the Unraid web interface, without containers or a terminal.
 
-Adds Tools &gt; Archive Extractor, a file browser for /mnt where you can extract any archive with one click ("Extract here") or choose the destination, password and options ("Extract..."). It also adds "Extract here", "Extract..." and "View contents" to the right-click menu of the built-in Unraid file browser (can be turned off).
+Adds Tools &gt; Archive Extractor, a file browser for /mnt where you can extract any archive with one click ("Extract here") or choose the destination, password and options ("Extract..."). It also adds "Extract here", "Extract...", "View contents" and "Compress..." to the right-click menu of the built-in Unraid file browser (can be turned off).
 
 - RAR (including RAR5), ZIP, 7z, tar, tar.gz, tar.xz, tar.bz2, tar.zst, ISO, CAB and every other format 7-Zip reads.
 - Multipart sets: .part1.rar, .rar + .r00, .7z.001 / .zip.001, .zip + .z01.
 - Optional password (never shown in the process list).
 - Live progress, log, cancel, integrity test and contents view.
 - Optional: owner nobody:users, Unraid notification when done, delete the original after a clean extraction.
+- Compress files and folders into 7z, zip, tar, tar.gz, tar.zst or tar.xz, with optional password (7z/zip) and split parts.
 - English and Spanish interface, following the Unraid language.
 
 Uses the official 7-Zip for Linux by Igor Pavlov (downloaded on install from the 7-Zip GitHub releases and verified with SHA256).

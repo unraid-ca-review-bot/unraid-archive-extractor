@@ -1,5 +1,5 @@
 #!/bin/bash
-# Archive Extractor for Unraid: runs one extraction or test job.
+# Archive Extractor for Unraid: runs one extraction, test or compression job.
 # Usage: extract.sh <job-id>
 # api.php leaves the parameters in /tmp/archive.extractor/jobs/<id>/params
 # (one KEY=base64-value line per parameter).
@@ -19,7 +19,7 @@ setstate() { printf '%s\n' "$1" > state.tmp && mv -f state.tmp state; }
 
 ARCHIVE=$(get archive)
 DEST=$(get dest)
-MODE=$(get mode)            # x = extract, t = test
+MODE=$(get mode)            # x = extract, t = test, c = compress
 OVERWRITE=$(get overwrite)  # skip | overwrite | rename
 CHOWN=$(get chown)          # 1 = set owner nobody:users
 DELETE=$(get delete)        # 1 = delete the archive and its parts if all went well
@@ -39,7 +39,9 @@ if [[ "$UILANG" == es ]]; then
     [missing]="ERROR: falta alguna parte del archivo (¿descarga incompleta?)." [rc]="ERROR: 7-Zip terminó con código %s."
     [n_done]="Listo: %s" [n_test]="Prueba correcta" [n_to]="Extraído en %s" [n_warn]="Con avisos: %s"
     [n_warn_d]="Revisa el log en Herramientas > Extraer archivos" [n_err]="Error: %s" [n_pw]="Contraseña incorrecta o falta"
-    [n_missing]="Falta alguna parte del archivo")
+    [n_missing]="Falta alguna parte del archivo"
+    [compressing]="Comprimiendo en %s" [source]="Origen: %s" [c_ok]="Compresión terminada: %s (%s)"
+    [c_removed]="Quitado el archivo a medias." [n_c_to]="Creado %s")
 else
   MSG=([title]="Archive Extractor" [noarchive]="ERROR: the archive does not exist: %s" [nobin]="ERROR: the 7-Zip binary is missing (%s). Reinstall the plugin."
     [testing]="Testing %s" [extracting]="Extracting %s" [dest]="Destination: %s" [nodest]="ERROR: could not create the destination folder"
@@ -49,7 +51,9 @@ else
     [missing]="ERROR: a part of the archive is missing (incomplete download?)." [rc]="ERROR: 7-Zip exited with code %s."
     [n_done]="Done: %s" [n_test]="Test passed" [n_to]="Extracted to %s" [n_warn]="Warnings: %s"
     [n_warn_d]="Check the log in Tools > Archive Extractor" [n_err]="Error: %s" [n_pw]="Wrong or missing password"
-    [n_missing]="A part of the archive is missing")
+    [n_missing]="A part of the archive is missing"
+    [compressing]="Compressing into %s" [source]="Source: %s" [c_ok]="Compression finished: %s (%s)"
+    [c_removed]="Removed the incomplete archive." [n_c_to]="Created %s")
 fi
 M() { local k=$1; shift; printf -- "${MSG[$k]}" "$@"; }
 
@@ -78,6 +82,93 @@ filter() {
 [[ -s password ]] || printf '\n' > password
 PASSIN="$DIR/password"
 
+# ---------------------------------------------------------------- compression
+# ARCHIVE is the file to create; "sources" holds the names (NUL separated)
+# relative to BASE. api.php has already made sure ARCHIVE does not exist.
+if [[ "$MODE" == c ]]; then
+  OUT="$ARCHIVE"; BASE=$(get base); FORMAT=$(get format); LEVEL=$(get level); SPLIT=$(get split)
+  mapfile -d '' SRC < sources
+  fail() { echo 2 > exitcode; date +%s > ended; setstate error; exit 1; }
+  [[ -x "$BIN" ]] || { log "$(M nobin "$BIN")"; fail; }
+  [[ -d "$BASE" ]] || { log "$(M noarchive "$BASE")"; fail; }
+  log "$(M compressing "$OUT")"
+  for s in "${SRC[@]}"; do log "$(M source "$BASE/$s")"; done
+  mkdir -p -- "$(dirname -- "$OUT")" || { log "$(M nodest)"; fail; }
+  case "$LEVEL" in store) MX=0 ;; fast) MX=1 ;; max) MX=9 ;; *) MX=5 ;; esac
+
+  case "$FORMAT" in
+    7z|zip)
+      opts=(-t"$FORMAT" -mx"$MX" -bb1 -bsp1 -bso1 -bse1 -y)
+      [[ -n "$SPLIT" ]] && opts+=(-v"$SPLIT")
+      if [[ -s hadpassword ]]; then
+        opts+=(-p)   # 7-Zip reads it (twice) from stdin
+        [[ "$FORMAT" == 7z && "$(get encnames)" == 1 ]] && opts+=(-mhe=on)
+        [[ "$FORMAT" == zip ]] && opts+=(-mem=AES256)
+      fi
+      ( cd "$BASE" && exec "$BIN" a "${opts[@]}" -- "$OUT" "${SRC[@]}" ) < "$PASSIN" 2>&1 | filter
+      rc=${PIPESTATUS[0]}
+      ;;
+    tar*)
+      case "$FORMAT:$LEVEL" in
+        tar:*)          COMP=(cat) ;;
+        tar.gz:max)     COMP=(gzip -9) ;;
+        tar.gz:normal)  COMP=(gzip -6) ;;
+        tar.gz:*)       COMP=(gzip -1) ;;
+        tar.zst:max)    COMP=(zstd -T0 -q -19) ;;
+        tar.zst:normal) COMP=(zstd -T0 -q -3) ;;
+        tar.zst:*)      COMP=(zstd -T0 -q -1) ;;
+        tar.xz:max)     COMP=(xz -T0 -9) ;;
+        tar.xz:normal)  COMP=(xz -T0 -6) ;;
+        tar.xz:*)       COMP=(xz -T0 -1) ;;
+        *) log "$(M rc 7)"; fail ;;
+      esac
+      # GNU tar has no percentage: it reports a checkpoint every 512 records
+      # (5 MiB) and we turn that into "NN%" against the total size.
+      TOTAL=$(cd "$BASE" && du -scb -- "${SRC[@]}" 2>/dev/null | tail -1 | cut -f1)
+      ( while sleep 1; do
+          cp=$(cat "$DIR/tarcp" 2>/dev/null)
+          if [[ -n "$cp" && "${TOTAL:-0}" -gt 0 ]]; then
+            p=$(( cp * 5242880 * 100 / TOTAL )); (( p > 99 )) && p=99
+            echo " $p%" > "$DIR/progress"
+          fi
+        done ) &
+      PROG=$!
+      tar -C "$BASE" --checkpoint=512 --checkpoint-action=exec="echo \$TAR_CHECKPOINT > $DIR/tarcp" \
+          -cf - -- "${SRC[@]}" 2>> log | "${COMP[@]}" > "$OUT"
+      st=("${PIPESTATUS[@]}")
+      kill "$PROG" 2>/dev/null
+      rc=${st[0]}; (( st[1] != 0 )) && rc=2
+      ;;
+  esac
+  sleep 0.3
+  rm -f password
+  echo "$rc" > exitcode
+
+  if (( cancelled )) || [[ -f cancel ]] || (( rc >= 2 )); then
+    rm -f -- "$OUT" "$OUT".[0-9][0-9][0-9]
+    if (( cancelled )) || [[ -f cancel ]]; then
+      log "$(M cancelled)"; state=cancelled
+    else
+      log "$(M rc "$rc")"; log "$(M c_removed)"; state=error
+    fi
+  else
+    [[ "$CHOWN" == 1 ]] && chown nobody:users -- "$OUT" "$OUT".[0-9][0-9][0-9] 2>/dev/null
+    SIZE=$(du -chb -- "$OUT" "$OUT".[0-9][0-9][0-9] 2>/dev/null | tail -1 | cut -f1 | numfmt --to=iec 2>/dev/null)
+    if (( rc == 0 )); then state=done; log "$(M c_ok "$OUT" "$SIZE")"; else state=warning; log "$(M warn)"; fi
+  fi
+  date +%s > ended
+  setstate "$state"
+  if [[ "$DONOTIFY" == 1 && -x "$NOTIFY" ]]; then
+    case $state in
+      done)      "$NOTIFY" -e "$(M title)" -s "$(M n_done "$NAME")" -d "$(M n_c_to "$OUT")" -i normal ;;
+      warning)   "$NOTIFY" -e "$(M title)" -s "$(M n_warn "$NAME")" -d "$(M n_warn_d)" -i warning ;;
+      error)     "$NOTIFY" -e "$(M title)" -s "$(M n_err "$NAME")" -d "$(M rc "$rc")" -i alert ;;
+    esac
+  fi
+  exit 0
+fi
+
+# ---------------------------------------------------------------- extraction / test
 case "$OVERWRITE" in
   overwrite) AO=-aoa ;;
   rename)    AO=-aou ;;

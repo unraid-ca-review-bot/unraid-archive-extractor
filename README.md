@@ -3,7 +3,7 @@
 **English** · [Español](#español)
 
 Extract archives from the Unraid web UI, no containers or terminal needed. Adds
-**Tools → Archive Extractor** and *Extract here / Extract… / View contents* to the
+**Tools → Archive Extractor** and *Extract here / Extract… / View contents / Compress…* to the
 right-click menu of the built-in file browser (Main/Shares → Browse).
 The interface follows the Unraid language (English and Spanish).
 
@@ -15,6 +15,8 @@ The interface follows the Unraid language (English and Spanish).
 - Destination, subfolder, what to do with existing files, `nobody:users` owner,
   notification and optional deletion of the original after a clean extraction.
 - Live progress, log, cancel, integrity test and contents view.
+- Compress files and folders into .7z, .zip, .tar, .tar.gz, .tar.zst or .tar.xz: compression level,
+  optional password (7z/zip, AES-256), hidden file names (7z) and split parts. (RAR can only be created by WinRAR.)
 
 ### Install
 
@@ -36,7 +38,7 @@ Please open an issue: https://github.com/viktortrass/unraid-archive-extractor/is
 ## Español
 
 Descomprime archivos desde la interfaz web de Unraid, sin contenedores ni terminal. Añade
-**Herramientas → Extraer archivos** y *Extraer aquí / Extraer… / Ver contenido* al clic
+**Herramientas → Extraer archivos** y *Extraer aquí / Extraer… / Ver contenido / Comprimir…* al clic
 derecho del explorador de Unraid (Main/Shares → Browse). La interfaz sale en el idioma de Unraid.
 
 - Formatos: RAR (también RAR5), ZIP, 7z, tar, tar.gz / tgz, tar.xz, tar.bz2, tar.zst, ISO, CAB
@@ -44,6 +46,8 @@ derecho del explorador de Unraid (Main/Shares → Browse). La interfaz sale en e
 - Multiparte: `.part1.rar`, `.rar` + `.r00`, `.7z.001` / `.zip.001`, `.zip` + `.z01`.
 - Contraseña opcional, destino, subcarpeta, propietario `nobody:users`, notificación y borrado
   opcional del original. Progreso, log, cancelación, prueba de integridad y vista del contenido.
+- Comprimir ficheros y carpetas en .7z, .zip, .tar, .tar.gz, .tar.zst o .tar.xz, con nivel de compresión,
+  contraseña (7z/zip), nombres ocultos (7z) y partes.
 
 Instalación: la misma URL de arriba en **Plugins → Instalar plugin**.
 
