@@ -1,0 +1,104 @@
+<?php
+/* Archive Extractor: textos en inglés y español.
+ * Se usa el idioma del webGUI de Unraid (es_* -> español, el resto -> inglés).
+ * Para añadir un idioma: copia el bloque 'en', tradúcelo y añade su código en ae_lang(). */
+
+function ae_lang($locale = null) {
+  if ($locale === null) $locale = $GLOBALS['locale'] ?? ($_SESSION['locale'] ?? '');
+  $l = strtolower(substr((string)$locale, 0, 2));
+  return in_array($l, ['es'], true) ? $l : 'en';
+}
+
+function ae_strings($lang) {
+  static $S = [
+    'en' => [
+      'title' => 'Archive Extractor',
+      'no7z' => '7-Zip is missing.', 'no7z_hint' => 'Reinstall the plugin from Plugins to download it.',
+      'up' => 'Up', 'go' => 'Go', 'refresh' => 'Refresh', 'only_arch' => 'Only folders and archives',
+      'col_name' => 'Name', 'col_size' => 'Size', 'col_date' => 'Date', 'loading' => 'Loading…',
+      'jobs' => 'Jobs', 'clear' => 'Clear finished',
+      'no_jobs' => 'No jobs yet. Click “Extract here” or “Extract…” on an archive.',
+      'multipart' => 'multipart', 'volume' => 'part',
+      'extract_here' => 'Extract here', 'extract_here_tip' => 'Extract into a subfolder next to the archive',
+      'extract_opts' => 'Extract…', 'contents_tip' => 'View contents',
+      'too_many' => 'Too many items: only the first 20,000 are shown.',
+      'empty_dir' => 'No folders or archives here.',
+      'st_queued' => 'Queued', 'st_running' => 'Extracting', 'st_testing' => 'Testing', 'st_done' => 'Finished',
+      'st_test_ok' => 'Test passed', 'st_warning' => 'Finished with warnings', 'st_error' => 'Error', 'st_cancelled' => 'Cancelled',
+      'integrity' => 'Integrity test',
+      'cancel' => 'Cancel', 'set_password' => 'Enter password', 'log' => 'Log', 'hide_log' => 'Hide log', 'remove_tip' => 'Remove from list',
+      'dlg_title' => 'Extract “%s”', 'dest' => 'Destination', 'choose' => 'Browse…',
+      'subfolder' => 'Create a subfolder named after the archive', 'will_extract' => 'Will extract to: %s',
+      'password' => 'Password', 'pw_placeholder' => 'Only if the archive has one', 'show' => 'Show',
+      'exists' => 'If a file already exists', 'ow_skip' => 'Keep it (skip)', 'ow_overwrite' => 'Overwrite it',
+      'ow_rename' => 'Save the new one under another name',
+      'options' => 'Options', 'opt_chown' => 'Set owner to nobody:users (the usual for shares)',
+      'opt_notify' => 'Send an Unraid notification when finished',
+      'opt_delete' => 'Delete the archive (and all its parts) if extraction succeeds',
+      'parts' => 'Archive with %s parts: all of them will be read automatically.',
+      'test' => 'Test', 'test_tip' => 'Check the archive without extracting anything', 'extract' => 'Extract',
+      'confirm_delete' => 'When it finishes without errors, the original archive and all its parts will be deleted. Continue?',
+      'no_subfolders' => 'No subfolders',
+      'contents_title' => 'Contents of “%s”', 'reading' => 'Reading…', 'close' => 'Close',
+      'contents_summary' => '%s files, %s in total', 'first1000' => ' (only the first 1000 are listed)',
+      'encrypted' => 'Encrypted', 'view' => 'View', 'comm_error' => 'Communication error (%s)',
+      'section' => 'Archive', 'extracting' => 'Extracting…', 'extracting_to' => 'Extracting to<br><b>%s</b>',
+      'view_progress' => 'View progress',
+      // API
+      'bad_folder' => 'Invalid folder (it must be inside /mnt)', 'cant_read_dir' => 'Cannot read the folder',
+      'bad_archive' => 'Invalid archive', 'enc_list' => "The archive's file list is encrypted: enter the password.",
+      'cant_read' => 'Could not read it: %s', 'no7z_api' => '7-Zip is missing: reinstall the plugin',
+      'bad_dest' => 'Invalid destination (it must be inside /mnt)',
+      'root_dest' => "Don't extract straight into the root of /mnt: pick a folder or a share",
+      'bad_job' => 'Invalid job', 'job_gone' => 'The job no longer exists', 'unknown' => 'Unknown action',
+    ],
+    'es' => [
+      'title' => 'Extraer archivos',
+      'no7z' => 'Falta 7-Zip.', 'no7z_hint' => 'Reinstala el plugin desde Plugins para que se descargue.',
+      'up' => 'Subir', 'go' => 'Ir', 'refresh' => 'Actualizar', 'only_arch' => 'Solo carpetas y comprimidos',
+      'col_name' => 'Nombre', 'col_size' => 'Tamaño', 'col_date' => 'Fecha', 'loading' => 'Cargando…',
+      'jobs' => 'Trabajos', 'clear' => 'Quitar terminados',
+      'no_jobs' => 'Todavía no hay trabajos. Pulsa «Extraer aquí» o «Extraer…» en un archivo.',
+      'multipart' => 'multiparte', 'volume' => 'volumen',
+      'extract_here' => 'Extraer aquí', 'extract_here_tip' => 'Extraer en una subcarpeta junto al archivo',
+      'extract_opts' => 'Extraer…', 'contents_tip' => 'Ver contenido',
+      'too_many' => 'Hay demasiados elementos: solo se muestran los primeros 20.000.',
+      'empty_dir' => 'No hay carpetas ni archivos comprimidos aquí.',
+      'st_queued' => 'En cola', 'st_running' => 'Extrayendo', 'st_testing' => 'Probando', 'st_done' => 'Terminado',
+      'st_test_ok' => 'Prueba correcta', 'st_warning' => 'Terminado con avisos', 'st_error' => 'Error', 'st_cancelled' => 'Cancelado',
+      'integrity' => 'Prueba de integridad',
+      'cancel' => 'Cancelar', 'set_password' => 'Poner contraseña', 'log' => 'Log', 'hide_log' => 'Ocultar log', 'remove_tip' => 'Quitar de la lista',
+      'dlg_title' => 'Extraer «%s»', 'dest' => 'Destino', 'choose' => 'Elegir…',
+      'subfolder' => 'Crear una subcarpeta con el nombre del archivo', 'will_extract' => 'Se extraerá en: %s',
+      'password' => 'Contraseña', 'pw_placeholder' => 'Solo si el archivo la tiene', 'show' => 'Mostrar',
+      'exists' => 'Si un fichero ya existe', 'ow_skip' => 'No tocarlo (saltar)', 'ow_overwrite' => 'Sobrescribirlo',
+      'ow_rename' => 'Guardar el nuevo con otro nombre',
+      'options' => 'Opciones', 'opt_chown' => 'Dejar los ficheros como nobody:users (lo normal en los shares)',
+      'opt_notify' => 'Avisar con una notificación de Unraid al terminar',
+      'opt_delete' => 'Borrar el archivo (y todos sus volúmenes) si se extrae sin errores',
+      'parts' => 'Archivo de %s partes: se leerán todas automáticamente.',
+      'test' => 'Probar', 'test_tip' => 'Comprobar que el archivo está bien sin extraer nada', 'extract' => 'Extraer',
+      'confirm_delete' => 'Al terminar sin errores se borrará el archivo original y todas sus partes. ¿Seguir?',
+      'no_subfolders' => 'Sin subcarpetas',
+      'contents_title' => 'Contenido de «%s»', 'reading' => 'Leyendo…', 'close' => 'Cerrar',
+      'contents_summary' => '%s ficheros, %s en total', 'first1000' => ' (solo se listan los primeros 1000)',
+      'encrypted' => 'Cifrado', 'view' => 'Ver', 'comm_error' => 'Error de comunicación (%s)',
+      'section' => 'Comprimido', 'extracting' => 'Extrayendo…', 'extracting_to' => 'Se está extrayendo en<br><b>%s</b>',
+      'view_progress' => 'Ver progreso',
+      // API
+      'bad_folder' => 'Carpeta no válida (tiene que estar dentro de /mnt)', 'cant_read_dir' => 'No se puede leer la carpeta',
+      'bad_archive' => 'Archivo no válido', 'enc_list' => 'El archivo tiene la lista de ficheros cifrada: escribe la contraseña.',
+      'cant_read' => 'No se pudo leer: %s', 'no7z_api' => 'Falta 7-Zip: reinstala el plugin',
+      'bad_dest' => 'Destino no válido (tiene que estar dentro de /mnt)',
+      'root_dest' => 'No extraigas directamente en la raíz de /mnt: elige una carpeta o un share',
+      'bad_job' => 'Trabajo no válido', 'job_gone' => 'El trabajo ya no existe', 'unknown' => 'Acción desconocida',
+    ],
+  ];
+  return $S[$lang] ?? $S['en'];
+}
+
+/* Texto traducido; %s se sustituye por los argumentos en orden. */
+function ae_t($lang, $key, ...$args) {
+  $s = ae_strings($lang)[$key] ?? ae_strings('en')[$key] ?? $key;
+  return $args ? vsprintf($s, $args) : $s;
+}

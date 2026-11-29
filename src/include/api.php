@@ -11,6 +11,9 @@ const ARCHIVE_EXT = 'rar|zip|7z|tar|tgz|tbz|tbz2|txz|tzst|tlz|gz|bz2|xz|zst|lz|l
 const TAR_COMPRESSED = '/\.(tar\.(gz|bz2|xz|zst|lz|lzma|lz4|z)|tgz|tbz2?|txz|tzst|tlz)$/i';
 
 header('Content-Type: application/json; charset=utf-8');
+require_once __DIR__ . '/i18n.php';
+$LANG = ae_lang($_POST['lang'] ?? '');
+function T($key, ...$a) { global $LANG; return ae_t($LANG, $key, ...$a); }
 
 function out($data) {
   echo json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
@@ -86,9 +89,9 @@ function folder_name($b) {
 }
 
 function job_dir($id) {
-  if (!preg_match('/^[A-Za-z0-9-]+$/', (string)$id)) fail('Trabajo no válido');
+  if (!preg_match('/^[A-Za-z0-9-]+$/', (string)$id)) fail(T('bad_job'));
   $d = JOBS . "/$id";
-  if (!is_dir($d)) fail('El trabajo ya no existe');
+  if (!is_dir($d)) fail(T('job_gone'));
   return $d;
 }
 
@@ -155,11 +158,11 @@ switch ($action) {
 
 case 'browse': {
   $path = safe_path($_POST['path'] ?? '/mnt/user');
-  if ($path === false || !is_dir($path)) fail('Carpeta no válida (tiene que estar dentro de /mnt)');
+  if ($path === false || !is_dir($path)) fail(T('bad_folder'));
   $dirsOnly = !empty($_POST['dirsOnly']);
   $entries = [];
   $dh = opendir($path);
-  if (!$dh) fail('No se puede leer la carpeta');
+  if (!$dh) fail(T('cant_read_dir'));
   $count = 0;
   while (($f = readdir($dh)) !== false) {
     if ($f === '.' || $f === '..') continue;
@@ -187,7 +190,7 @@ case 'browse': {
 
 case 'contents': {
   $file = safe_path($_POST['path'] ?? '');
-  if ($file === false || !is_file($file)) fail('Archivo no válido');
+  if ($file === false || !is_file($file)) fail(T('bad_archive'));
   $pw = (string)($_POST['password'] ?? '');
   $tmp = tempnam('/tmp', 'ae');
   chmod($tmp, 0600);
@@ -211,22 +214,22 @@ case 'contents': {
   }
   $flush();
   $needpw = (bool)preg_match('/wrong password|can not open encrypted|enter password/i', $text) && !$items;
-  if ($rc > 1 && !$items) out(['error' => $needpw ? 'El archivo tiene la lista de ficheros cifrada: escribe la contraseña.' : 'No se pudo leer: ' . trim(implode(' ', array_slice($lines, -3))), 'needpassword' => $needpw]);
+  if ($rc > 1 && !$items) out(['error' => $needpw ? T('enc_list') : T('cant_read', trim(implode(' ', array_slice($lines, -3)))), 'needpassword' => $needpw]);
   out(['items' => $items, 'files' => $n, 'total' => $total, 'more' => $n + 0 > 1000]);
 }
 
 case 'start': {
   $archive = safe_path($_POST['archive'] ?? '');
-  if ($archive === false || !is_file($archive)) fail('Archivo no válido');
-  if (!is_executable(BIN)) fail('Falta 7-Zip: reinstala el plugin');
+  if ($archive === false || !is_file($archive)) fail(T('bad_archive'));
+  if (!is_executable(BIN)) fail(T('no7z_api'));
   $mode = ($_POST['mode'] ?? 'x') === 't' ? 't' : 'x';
   $subfolder = !empty($_POST['subfolder']);
   $dest = '';
   if ($mode === 'x') {
     $dest = safe_path($_POST['dest'] ?? '', false);
-    if ($dest === false) fail('Destino no válido (tiene que estar dentro de /mnt)');
+    if ($dest === false) fail(T('bad_dest'));
     if (in_array($dest, ['/mnt', '/mnt/user', '/mnt/user0', '/mnt/disks', '/mnt/remotes'], true) || preg_match('#^/mnt/(disk\d+|cache[^/]*)$#', $dest))
-      if (!$subfolder) fail('No extraigas directamente en la raíz de /mnt: elige una carpeta o un share');
+      if (!$subfolder) fail(T('root_dest'));
     if ($subfolder) $dest = rtrim($dest, '/') . '/' . folder_name(basename($archive));
   }
   $ow = $_POST['overwrite'] ?? 'skip';
@@ -243,6 +246,7 @@ case 'start': {
     'delete' => !empty($_POST['delete']) ? '1' : '0',
     'notify' => !empty($_POST['notify']) ? '1' : '0',
     'created' => ($mode === 'x' && !file_exists($dest)) ? '1' : '0',
+    'lang' => $LANG,
     'tarpipe' => ($mode === 'x' && preg_match(TAR_COMPRESSED, $archive)) ? '1' : '0',
   ];
   $txt = '';
@@ -293,10 +297,10 @@ case 'remove': {
 case 'suggest': {
   // Para "Extraer aquí": dice qué carpeta se crearía.
   $archive = safe_path($_POST['archive'] ?? '');
-  if ($archive === false) fail('Archivo no válido');
+  if ($archive === false) fail(T('bad_archive'));
   out(['folder' => folder_name(basename($archive)), 'volumes' => count(volumes($archive))]);
 }
 
 default:
-  fail('Acción desconocida');
+  fail(T('unknown'));
 }

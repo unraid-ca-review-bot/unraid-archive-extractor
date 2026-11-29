@@ -26,6 +26,7 @@ FILES = [
     ("ArchiveExtractor.page", f"{EMHTTP}/ArchiveExtractor.page", None),
     ("ArchiveExtractorMenu.page", f"{EMHTTP}/ArchiveExtractorMenu.page", None),
     ("include/api.php", f"{EMHTTP}/include/api.php", None),
+    ("include/i18n.php", f"{EMHTTP}/include/i18n.php", None),
     ("scripts/extract.sh", f"{EMHTTP}/scripts/extract.sh", "0755"),
 ]
 
@@ -62,6 +63,13 @@ def main():
 {changes}
 </CHANGES>
 
+<!-- Unraid no sobrescribe ficheros que ya existen: se borra la versión anterior. -->
+<FILE Run="/bin/bash">
+<INLINE>
+rm -rf "&emhttp;"
+</INLINE>
+</FILE>
+
 <!-- 7-Zip para Linux (binario estático oficial, LGPL + restricción unRAR). -->
 <FILE Name="&plgPATH;/&szFile;">
 <URL>{SZ_URL}</URL>
@@ -73,7 +81,7 @@ def main():
 <INLINE>
 T=$(mktemp -d)
 if ! tar -xJf "&plgPATH;/&szFile;" -C "$T" 7zzs; then
-  echo "No se pudo descomprimir 7-Zip"; rm -rf "$T"; exit 1
+  echo "Could not unpack 7-Zip"; rm -rf "$T"; exit 1
 fi
 mkdir -p "&emhttp;/bin"
 install -m 0755 "$T/7zzs" "&emhttp;/bin/7zz"
@@ -82,8 +90,8 @@ chmod -R u=rwX,go=rX "&emhttp;"
 chmod 0755 "&emhttp;/scripts/extract.sh" "&emhttp;/bin/7zz"
 find "&plgPATH;" -maxdepth 1 -name '7z*-linux-x64.tar.xz' ! -name "&szFile;" -delete
 echo ""
-echo "Extraer archivos &version; instalado ($("&emhttp;/bin/7zz" | sed -n 2p))."
-echo "Lo tienes en Herramientas > Extraer archivos."
+echo "Archive Extractor &version; installed ($("&emhttp;/bin/7zz" | sed -n 2p))."
+echo "Open it from Tools > Archive Extractor (Herramientas > Extraer archivos)."
 echo ""
 </INLINE>
 </FILE>
@@ -92,7 +100,7 @@ echo ""
 <INLINE>
 pkill -f "&emhttp;/scripts/extract.sh"
 rm -rf "&emhttp;" /tmp/&name; "&plgPATH;"
-echo "Extraer archivos desinstalado."
+echo "Archive Extractor removed."
 </INLINE>
 </FILE>
 

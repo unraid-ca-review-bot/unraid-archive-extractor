@@ -27,6 +27,32 @@ DONOTIFY=$(get notify)      # 1 = notificación de Unraid al terminar
 TARPIPE=$(get tarpipe)      # 1 = .tar.gz/.tar.xz/... en un solo paso
 NAME=$(basename "$ARCHIVE")
 
+# Mensajes en el idioma del webGUI (lo pasa api.php): M clave [argumentos de printf]
+UILANG=$(get lang)
+declare -A MSG
+if [[ "$UILANG" == es ]]; then
+  MSG=([title]="Extraer archivos" [noarchive]="ERROR: no existe el archivo %s" [nobin]="ERROR: falta el binario de 7-Zip (%s). Reinstala el plugin."
+    [testing]="Probando %s" [extracting]="Extrayendo %s" [dest]="Destino: %s" [nodest]="ERROR: no se pudo crear la carpeta de destino"
+    [cancelled]="Cancelado por el usuario." [testok]="Prueba correcta: el archivo está bien." [ok]="Extracción terminada correctamente."
+    [deleted]="Borrado: %s" [warn]="Terminado con avisos (revisa el log). No se ha borrado nada."
+    [badpw]="ERROR: contraseña incorrecta." [needpw]="ERROR: el archivo tiene contraseña." [cleaned]="Quitada la carpeta a medias %s"
+    [missing]="ERROR: falta alguna parte del archivo (¿descarga incompleta?)." [rc]="ERROR: 7-Zip terminó con código %s."
+    [n_done]="Listo: %s" [n_test]="Prueba correcta" [n_to]="Extraído en %s" [n_warn]="Con avisos: %s"
+    [n_warn_d]="Revisa el log en Herramientas > Extraer archivos" [n_err]="Error: %s" [n_pw]="Contraseña incorrecta o falta"
+    [n_missing]="Falta alguna parte del archivo")
+else
+  MSG=([title]="Archive Extractor" [noarchive]="ERROR: the archive does not exist: %s" [nobin]="ERROR: the 7-Zip binary is missing (%s). Reinstall the plugin."
+    [testing]="Testing %s" [extracting]="Extracting %s" [dest]="Destination: %s" [nodest]="ERROR: could not create the destination folder"
+    [cancelled]="Cancelled by the user." [testok]="Test passed: the archive is OK." [ok]="Extraction finished successfully."
+    [deleted]="Deleted: %s" [warn]="Finished with warnings (check the log). Nothing was deleted."
+    [badpw]="ERROR: wrong password." [needpw]="ERROR: the archive is password protected." [cleaned]="Removed the incomplete folder %s"
+    [missing]="ERROR: a part of the archive is missing (incomplete download?)." [rc]="ERROR: 7-Zip exited with code %s."
+    [n_done]="Done: %s" [n_test]="Test passed" [n_to]="Extracted to %s" [n_warn]="Warnings: %s"
+    [n_warn_d]="Check the log in Tools > Archive Extractor" [n_err]="Error: %s" [n_pw]="Wrong or missing password"
+    [n_missing]="A part of the archive is missing")
+fi
+M() { local k=$1; shift; printf -- "${MSG[$k]}" "$@"; }
+
 echo $$ > pid
 date +%s > started
 setstate running
@@ -59,23 +85,23 @@ case "$OVERWRITE" in
 esac
 
 if [[ ! -f "$ARCHIVE" ]]; then
-  log "ERROR: no existe el archivo $ARCHIVE"
+  log "$(M noarchive "$ARCHIVE")"
   echo 2 > exitcode; date +%s > ended; setstate error; exit 1
 fi
 if [[ ! -x "$BIN" ]]; then
-  log "ERROR: falta el binario de 7-Zip ($BIN). Reinstala el plugin."
+  log "$(M nobin "$BIN")"
   echo 2 > exitcode; date +%s > ended; setstate error; exit 1
 fi
 
 if [[ "$MODE" == t ]]; then
-  log "Probando $ARCHIVE"
+  log "$(M testing "$ARCHIVE")"
   "$BIN" t -bb1 -bsp1 -bso1 -bse1 "$ARCHIVE" < "$PASSIN" 2>&1 | filter
   rc=${PIPESTATUS[0]}
 else
-  log "Extrayendo $ARCHIVE"
-  log "Destino: $DEST"
+  log "$(M extracting "$ARCHIVE")"
+  log "$(M dest "$DEST")"
   if ! mkdir -p -- "$DEST"; then
-    log "ERROR: no se pudo crear la carpeta de destino"
+    log "$(M nodest)"
     echo 2 > exitcode; date +%s > ended; setstate error; exit 1
   fi
   if [[ "$TARPIPE" == 1 ]]; then
@@ -95,7 +121,7 @@ rm -f password
 echo "$rc" > exitcode
 
 if (( cancelled )) || [[ -f cancel ]]; then
-  log "Cancelado por el usuario."
+  log "$(M cancelled)"
   date +%s > ended; setstate cancelled; exit 0
 fi
 
@@ -118,32 +144,33 @@ fi
 if (( rc == 0 )); then
   state=done
   if [[ "$MODE" == t ]]; then
-    log "Prueba correcta: el archivo está bien."
+    log "$(M testok)"
   else
-    log "Extracción terminada correctamente."
+    log "$(M ok)"
     if [[ "$DELETE" == 1 && -s volumes ]]; then
       while IFS= read -r -d '' v; do
-        rm -f -- "$v" && log "Borrado: $v"
+        rm -f -- "$v" && log "$(M deleted "$v")"
       done < volumes
     fi
   fi
 elif (( rc == 1 )); then
   state=warning
-  log "Terminado con avisos (revisa el log). No se ha borrado nada."
+  log "$(M warn)"
 else
   state=error
   if [[ -n "$WRONGPW" ]]; then
-    [[ -s "$DIR/hadpassword" ]] && log "ERROR: contraseña incorrecta." || log "ERROR: el archivo tiene contraseña."
+    [[ -s "$DIR/hadpassword" ]] && log "$(M badpw)" || log "$(M needpw)"
     echo 1 > needpassword
     # Con la contraseña mal 7-Zip deja ficheros vacíos o a medias: si la carpeta
     # la hemos creado nosotros, la quitamos para no dejar basura.
     if [[ "$MODE" != t && "$(get created)" == 1 && -d "$DEST" ]]; then
-      rm -rf -- "$DEST" && log "Quitada la carpeta a medias $DEST"
+      rm -rf -- "$DEST" && log "$(M cleaned "$DEST")"
     fi
   elif grep -qaiE 'missing volume|errno=2' log; then
-    log "ERROR: falta alguna parte del archivo (¿descarga incompleta?)."
+    MISSING=1
+    log "$(M missing)"
   else
-    log "ERROR: 7-Zip terminó con código $rc."
+    log "$(M rc "$rc")"
   fi
 fi
 
@@ -152,9 +179,9 @@ setstate "$state"
 
 if [[ "$DONOTIFY" == 1 && -x "$NOTIFY" ]]; then
   case $state in
-    done)    "$NOTIFY" -e "Extraer archivos" -s "Listo: $NAME" -d "$([[ $MODE == t ]] && echo 'Prueba correcta' || echo "Extraído en $DEST")" -i normal ;;
-    warning) "$NOTIFY" -e "Extraer archivos" -s "Con avisos: $NAME" -d "Revisa el log en Herramientas > Extraer archivos" -i warning ;;
-    *)       "$NOTIFY" -e "Extraer archivos" -s "Error: $NAME" -d "$([[ -n $WRONGPW ]] && echo 'Contraseña incorrecta o falta' || echo "7-Zip terminó con código $rc")" -i alert ;;
+    done)    "$NOTIFY" -e "$(M title)" -s "$(M n_done "$NAME")" -d "$([[ $MODE == t ]] && M n_test || M n_to "$DEST")" -i normal ;;
+    warning) "$NOTIFY" -e "$(M title)" -s "$(M n_warn "$NAME")" -d "$(M n_warn_d)" -i warning ;;
+    *)       "$NOTIFY" -e "$(M title)" -s "$(M n_err "$NAME")" -d "$(if [[ -n $WRONGPW ]]; then M n_pw; elif [[ -n $MISSING ]]; then M n_missing; else M rc "$rc"; fi)" -i alert ;;
   esac
 fi
 exit 0

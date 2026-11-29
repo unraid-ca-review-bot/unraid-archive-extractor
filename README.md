@@ -1,37 +1,53 @@
-# Extraer archivos (Archive Extractor) para Unraid
+# Archive Extractor for Unraid / Extraer archivos para Unraid
 
-Plugin para descomprimir archivos desde la interfaz web de Unraid, sin contenedores
-ni terminal. Añade **Herramientas → Extraer archivos**.
+**English** · [Español](#español)
 
-- Formatos: RAR (también RAR5), ZIP, 7z, tar, tar.gz / tgz, tar.xz, tar.bz2, tar.zst,
-  gz, xz, bz2, zst, ISO, CAB y el resto de formatos que lee 7-Zip.
-- Multiparte: `.part1.rar`, `.rar` + `.r00`, `.7z.001` / `.zip.001`, `.zip` + `.z01`.
-  Solo se ofrece la primera parte; las demás se leen solas.
-- Contraseña opcional (no aparece en la lista de procesos ni se guarda al terminar).
-- «Extraer aquí» con un clic, o «Extraer…» para elegir destino, subcarpeta, qué hacer con
-  ficheros que ya existen, propietario `nobody:users`, notificación y borrado del original.
-- Progreso en directo, log, cancelación, prueba de integridad y vista del contenido.
+Extract archives from the Unraid web UI, no containers or terminal needed. Adds
+**Tools → Archive Extractor** and *Extract here / Extract… / View contents* to the
+right-click menu of the built-in file browser (Main/Shares → Browse).
+The interface follows the Unraid language (English and Spanish).
 
-## Instalación
+- Formats: RAR (incl. RAR5), ZIP, 7z, tar, tar.gz / tgz, tar.xz, tar.bz2, tar.zst, gz, xz,
+  bz2, zst, ISO, CAB and everything else 7-Zip can read.
+- Multipart: `.part1.rar`, `.rar` + `.r00`, `.7z.001` / `.zip.001`, `.zip` + `.z01`.
+  Only the first part is offered; the rest are read automatically.
+- Optional password (never shown in the process list, removed when the job ends).
+- Destination, subfolder, what to do with existing files, `nobody:users` owner,
+  notification and optional deletion of the original after a clean extraction.
+- Live progress, log, cancel, integrity test and contents view.
 
-En **Plugins → Instalar plugin**, pega esta URL:
+### Install
+
+Plugins → Install Plugin, paste:
 
 ```
 https://raw.githubusercontent.com/viktortrass/unraid-archive-extractor/main/archive.extractor.plg
 ```
 
-Al instalarse descarga 7-Zip para Linux de la página oficial (GitHub de ip7z) y comprueba
-su SHA256.
+On install it downloads the official 7-Zip for Linux (ip7z GitHub releases) and checks its SHA256.
 
-## Desarrollo
+---
 
-El `.plg` lleva dentro todos los ficheros de `src/`. Tras cambiar algo:
+## Español
 
-```
-py build.py            # versión = fecha de hoy
-```
+Descomprime archivos desde la interfaz web de Unraid, sin contenedores ni terminal. Añade
+**Herramientas → Extraer archivos** y *Extraer aquí / Extraer… / Ver contenido* al clic
+derecho del explorador de Unraid (Main/Shares → Browse). La interfaz sale en el idioma de Unraid.
 
-## Licencia
+- Formatos: RAR (también RAR5), ZIP, 7z, tar, tar.gz / tgz, tar.xz, tar.bz2, tar.zst, ISO, CAB
+  y el resto de formatos que lee 7-Zip.
+- Multiparte: `.part1.rar`, `.rar` + `.r00`, `.7z.001` / `.zip.001`, `.zip` + `.z01`.
+- Contraseña opcional, destino, subcarpeta, propietario `nobody:users`, notificación y borrado
+  opcional del original. Progreso, log, cancelación, prueba de integridad y vista del contenido.
 
-MIT (ver `LICENSE`). 7-Zip es de Igor Pavlov, con licencia GNU LGPL y la restricción
-de unRAR para el código de RAR: https://www.7-zip.org/license.txt
+Instalación: la misma URL de arriba en **Plugins → Instalar plugin**.
+
+## Development / Desarrollo
+
+`src/` holds the files; `py build.py [version]` builds `archive.extractor.plg` with them inline.
+Texts live in `src/include/i18n.php` (web) and `src/scripts/extract.sh` (log and notifications).
+
+## License / Licencia
+
+MIT (see `LICENSE`). 7-Zip is by Igor Pavlov, GNU LGPL with the unRAR restriction:
+https://www.7-zip.org/license.txt
