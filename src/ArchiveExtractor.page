@@ -5,7 +5,7 @@ Tag="file-archive-o"
 Markdown="false"
 ---
 <?php
-/* Archive Extractor para Unraid: página principal (Herramientas > Extraer archivos). */
+/* Archive Extractor for Unraid: main page (Tools > Archive Extractor). */
 require_once '/usr/local/emhttp/plugins/archive.extractor/include/i18n.php';
 $ae_lang = ae_lang();
 $ae_s = ae_strings($ae_lang);
@@ -94,6 +94,9 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
         <strong style="font-size:1.1em"><?=ae_h('jobs')?></strong>
         <button type="button" id="ae-clear"><?=ae_h('clear')?></button>
       </div>
+      <div class="ae-bar">
+        <label><input type="checkbox" id="ae-ctx"<?=ae_cfg()['CONTEXT_MENU'] === 'yes' ? ' checked' : ''?>> <?=ae_h('opt_context')?></label>
+      </div>
       <div id="ae-jobs"><p class="ae-muted"><?=ae_h('no_jobs')?></p></div>
     </div>
   </div>
@@ -126,7 +129,7 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
   function savePrefs(p){ localStorage.setItem('archive.extractor', JSON.stringify(p)); }
   function defaults(){ return $.extend({subfolder: true, overwrite: 'skip', chown: true, del: false, notify: true}, prefs()); }
 
-  /* ---------- explorador ---------- */
+  /* ---------- file browser ---------- */
   function crumbs(path){
     var parts = path.split('/').filter(Boolean), acc = '', html = '';
     parts.forEach(function(p, i){
@@ -167,13 +170,14 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
   $('#ae-up').on('click', function(){ if (cur !== '/mnt') load(cur.replace(/\/[^\/]+\/?$/, '') || '/mnt'); });
   $('#ae-refresh').on('click', function(){ load(cur); });
   $('#ae-onlyarch').on('change', function(){ load(cur); });
+  $('#ae-ctx').on('change', function(){ api('settings', {context_menu: this.checked ? 'yes' : 'no'}); });
   $('#ae-crumbs').on('click', 'a', function(){ load($(this).data('p')); });
   $('#ae-files').on('click', 'a[data-dir]', function(){ load($(this).attr('data-dir')); });
   $('#ae-files').on('click', '.ae-here', function(){ quick($(this).attr('data-f')); });
   $('#ae-files').on('click', '.ae-opts', function(){ dialog($(this).attr('data-f')); });
   $('#ae-files').on('click', '.ae-ls', function(){ contents($(this).attr('data-f'), ''); });
 
-  /* ---------- trabajos ---------- */
+  /* ---------- jobs ---------- */
   function start(opts){
     return api('start', opts).done(function(){ refreshJobs(); }).fail(function(e){ alert(e.error); });
   }
@@ -237,7 +241,7 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
   $('#ae-jobs').on('click', '.ae-retry', function(){ dialog($(this).attr('data-f'), {focusPassword: true}); });
   $('#ae-clear').on('click', function(){ openLogs = {}; api('remove', {id: '*'}).always(refreshJobs); });
 
-  /* ---------- diálogos ---------- */
+  /* ---------- dialogs ---------- */
   function modal(html){ $('#ae-box').html(html); $('#ae-modal').css('display', 'flex'); }
   function closeModal(){ $('#ae-modal').hide(); $('#ae-box').empty(); }
   $('#ae-modal').on('mousedown', function(ev){ if (ev.target === this) closeModal(); });
@@ -316,7 +320,7 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
 
   load(cur);
   refreshJobs();
-  // Llegada desde el menú contextual del explorador de Unraid (?open=… o ?list=…).
+  // Coming from the right-click menu of the Unraid file browser (?open=… or ?list=…).
   var qs = new URLSearchParams(location.search);
   if (qs.get('open')) dialog(qs.get('open'));
   else if (qs.get('list')) contents(qs.get('list'), '');

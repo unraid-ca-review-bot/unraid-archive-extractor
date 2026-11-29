@@ -1,6 +1,6 @@
-"""Genera archive.extractor.plg a partir de src/ (todo va dentro del .plg salvo 7-Zip).
+"""Builds archive.extractor.plg from src/ (everything goes inline in the .plg except 7-Zip).
 
-Uso:  py build.py [versión]      (por defecto, la fecha de hoy: AAAA.MM.DD)
+Usage:  py build.py [version]      (default: today's date, YYYY.MM.DD)
 """
 import datetime
 import pathlib
@@ -12,7 +12,7 @@ AUTHOR = "viktortrass"
 REPO = "viktortrass/unraid-archive-extractor"
 BRANCH = "main"
 
-# 7-Zip oficial para Linux (https://www.7-zip.org/download.html).
+# Official 7-Zip for Linux (https://www.7-zip.org/download.html).
 SZ_VERSION = "26.06"
 SZ_FILE = "7z2606-linux-x64.tar.xz"
 SZ_URL = f"https://github.com/ip7z/7zip/releases/download/{SZ_VERSION}/{SZ_FILE}"
@@ -21,7 +21,7 @@ SZ_SHA256 = "2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e"
 EMHTTP = f"/usr/local/emhttp/plugins/{NAME}"
 PLGPATH = f"/boot/config/plugins/{NAME}"
 
-# fichero en src/ -> ruta instalada y permisos
+# file in src/ -> installed path and mode
 FILES = [
     ("ArchiveExtractor.page", f"{EMHTTP}/ArchiveExtractor.page", None),
     ("ArchiveExtractorMenu.page", f"{EMHTTP}/ArchiveExtractorMenu.page", None),
@@ -38,7 +38,7 @@ def main():
     for src, dest, mode in FILES:
         text = (ROOT / "src" / src).read_text(encoding="utf-8").replace("\r\n", "\n")
         if "]]>" in text:
-            sys.exit(f"{src} contiene ']]>' y rompería el CDATA")
+            sys.exit(f"{src} contains ']]>' and would break the CDATA")
         attr = f' Mode="{mode}"' if mode else ""
         parts.append(f'<FILE Name="{dest}"{attr}>\n<INLINE><![CDATA[\n{text}]]></INLINE>\n</FILE>\n')
 
@@ -63,14 +63,14 @@ def main():
 {changes}
 </CHANGES>
 
-<!-- Unraid no sobrescribe ficheros que ya existen: se borra la versión anterior. -->
+<!-- Unraid does not overwrite existing files: remove the previous version first. -->
 <FILE Run="/bin/bash">
 <INLINE>
 rm -rf "&emhttp;"
 </INLINE>
 </FILE>
 
-<!-- 7-Zip para Linux (binario estático oficial, LGPL + restricción unRAR). -->
+<!-- 7-Zip for Linux (official static binary, LGPL + unRAR restriction). -->
 <FILE Name="&plgPATH;/&szFile;">
 <URL>{SZ_URL}</URL>
 <SHA256>{SZ_SHA256}</SHA256>
@@ -80,11 +80,12 @@ rm -rf "&emhttp;"
 <FILE Run="/bin/bash">
 <INLINE>
 T=$(mktemp -d)
-if ! tar -xJf "&plgPATH;/&szFile;" -C "$T" 7zzs; then
+if ! tar -xJf "&plgPATH;/&szFile;" -C "$T" 7zzs License.txt; then
   echo "Could not unpack 7-Zip"; rm -rf "$T"; exit 1
 fi
 mkdir -p "&emhttp;/bin"
 install -m 0755 "$T/7zzs" "&emhttp;/bin/7zz"
+install -m 0644 "$T/License.txt" "&emhttp;/bin/7-Zip-License.txt"
 rm -rf "$T"
 chmod -R u=rwX,go=rX "&emhttp;"
 chmod 0755 "&emhttp;/scripts/extract.sh" "&emhttp;/bin/7zz"
@@ -108,7 +109,7 @@ echo "Archive Extractor removed."
 """
     out = ROOT / f"{NAME}.plg"
     out.write_text(plg, encoding="utf-8", newline="\n")
-    print(f"{out.name} {version} generado")
+    print(f"{out.name} {version} built")
 
 
 if __name__ == "__main__":

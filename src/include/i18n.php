@@ -1,7 +1,20 @@
 <?php
-/* Archive Extractor: textos en inglés y español.
- * Se usa el idioma del webGUI de Unraid (es_* -> español, el resto -> inglés).
- * Para añadir un idioma: copia el bloque 'en', tradúcelo y añade su código en ae_lang(). */
+/* Archive Extractor: English and Spanish texts.
+ * The Unraid webGUI language is used (es_* -> Spanish, anything else -> English).
+ * To add a language: copy the 'en' block, translate it and add its code in ae_lang(). */
+
+/* Plugin settings, stored on the flash drive so they survive reboots. */
+const AE_CFG = '/boot/config/plugins/archive.extractor/archive.extractor.cfg';
+function ae_cfg() {
+  $c = is_file(AE_CFG) ? (@parse_ini_file(AE_CFG) ?: []) : [];
+  return ['CONTEXT_MENU' => ($c['CONTEXT_MENU'] ?? 'yes') === 'no' ? 'no' : 'yes'];
+}
+function ae_cfg_save($cfg) {
+  $txt = '';
+  foreach ($cfg as $k => $v) $txt .= $k . '="' . preg_replace('/[^a-z0-9]/i', '', $v) . "\"\n";
+  @mkdir(dirname(AE_CFG), 0777, true);
+  return file_put_contents(AE_CFG, $txt) !== false;
+}
 
 function ae_lang($locale = null) {
   if ($locale === null) $locale = $GLOBALS['locale'] ?? ($_SESSION['locale'] ?? '');
@@ -44,6 +57,7 @@ function ae_strings($lang) {
       'encrypted' => 'Encrypted', 'view' => 'View', 'comm_error' => 'Communication error (%s)',
       'section' => 'Archive', 'extracting' => 'Extracting…', 'extracting_to' => 'Extracting to<br><b>%s</b>',
       'view_progress' => 'View progress',
+      'opt_context' => 'Show in the right-click menu of the Unraid file browser',
       // API
       'bad_folder' => 'Invalid folder (it must be inside /mnt)', 'cant_read_dir' => 'Cannot read the folder',
       'bad_archive' => 'Invalid archive', 'enc_list' => "The archive's file list is encrypted: enter the password.",
@@ -85,6 +99,7 @@ function ae_strings($lang) {
       'encrypted' => 'Cifrado', 'view' => 'Ver', 'comm_error' => 'Error de comunicación (%s)',
       'section' => 'Comprimido', 'extracting' => 'Extrayendo…', 'extracting_to' => 'Se está extrayendo en<br><b>%s</b>',
       'view_progress' => 'Ver progreso',
+      'opt_context' => 'Mostrar en el clic derecho del explorador de Unraid',
       // API
       'bad_folder' => 'Carpeta no válida (tiene que estar dentro de /mnt)', 'cant_read_dir' => 'No se puede leer la carpeta',
       'bad_archive' => 'Archivo no válido', 'enc_list' => 'El archivo tiene la lista de ficheros cifrada: escribe la contraseña.',
@@ -97,7 +112,7 @@ function ae_strings($lang) {
   return $S[$lang] ?? $S['en'];
 }
 
-/* Texto traducido; %s se sustituye por los argumentos en orden. */
+/* Translated text; each %s is replaced by the arguments in order. */
 function ae_t($lang, $key, ...$args) {
   $s = ae_strings($lang)[$key] ?? ae_strings('en')[$key] ?? $key;
   return $args ? vsprintf($s, $args) : $s;

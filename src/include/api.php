@@ -1,7 +1,7 @@
 <?php
-/* Archive Extractor para Unraid: API de la página (explorador y trabajos).
- * Se llama por POST desde ArchiveExtractor.page; el token CSRF lo comprueba
- * el propio webGUI de Unraid antes de llegar aquí. */
+/* Archive Extractor for Unraid: backend for the page (file browser and jobs).
+ * Called by POST from ArchiveExtractor.page; the CSRF token is checked by the
+ * Unraid webGUI itself before the request gets here. */
 
 const PLUGIN = 'archive.extractor';
 const JOBS   = '/tmp/archive.extractor/jobs';
@@ -21,8 +21,8 @@ function out($data) {
 }
 function fail($msg) { out(['error' => $msg]); }
 
-/* Normaliza una ruta y comprueba que esté dentro de /mnt.
- * Con $mustExist=false admite una ruta que aún no existe (se creará). */
+/* Normalizes a path and checks that it is inside /mnt.
+ * With $mustExist=false it accepts a path that does not exist yet (it will be created). */
 function safe_path($p, $mustExist = true) {
   $p = trim((string)$p);
   if ($p === '' || $p[0] !== '/') return false;
@@ -44,7 +44,7 @@ function safe_path($p, $mustExist = true) {
   return $r;
 }
 
-/* 'archive' (se puede extraer), 'first' (primer volumen), 'volume' (otro volumen) o null. */
+/* 'archive' (extractable), 'first' (first part of a set), 'volume' (another part) or null. */
 function classify($name) {
   $n = strtolower($name);
   if (preg_match('/\.part0*1\.rar$/', $n)) return 'first';
@@ -57,7 +57,7 @@ function classify($name) {
   return null;
 }
 
-/* Todos los ficheros que forman el archivo (para borrarlos al terminar). */
+/* Every file that makes up the archive (to delete them when done). */
 function volumes($path) {
   $dir = dirname($path);
   $b = basename($path);
@@ -77,7 +77,7 @@ function volumes($path) {
   return $list ?: [$path];
 }
 
-/* Nombre de la subcarpeta: "Serie.S01.part01.rar" -> "Serie.S01". */
+/* Subfolder name: "Show.S01.part01.rar" -> "Show.S01". */
 function folder_name($b) {
   $s = preg_replace('/\.part\d+\.rar$/i', '', $b, 1, $c);
   if (!$c) $s = preg_replace('/\.\d{3,}$/', '', $s);
@@ -85,7 +85,7 @@ function folder_name($b) {
   if ($c2) return $t;
   if ($c) return $s;
   $s = preg_replace('/\.[A-Za-z0-9]{1,8}$/', '', $s);
-  return $s !== '' ? $s : 'extraido';
+  return $s !== '' ? $s : 'extracted';
 }
 
 function job_dir($id) {
@@ -294,8 +294,17 @@ case 'remove': {
   out(['ok' => true]);
 }
 
+case 'settings': {
+  $cfg = ae_cfg();
+  if (isset($_POST['context_menu'])) {
+    $cfg['CONTEXT_MENU'] = $_POST['context_menu'] === 'no' ? 'no' : 'yes';
+    ae_cfg_save($cfg);
+  }
+  out($cfg);
+}
+
 case 'suggest': {
-  // Para "Extraer aquí": dice qué carpeta se crearía.
+  // For "Extract here": tells which folder would be created.
   $archive = safe_path($_POST['archive'] ?? '');
   if ($archive === false) fail(T('bad_archive'));
   out(['folder' => folder_name(basename($archive)), 'volumes' => count(volumes($archive))]);

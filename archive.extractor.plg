@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "archive.extractor">
 <!ENTITY author    "viktortrass">
-<!ENTITY version   "2026.11.29a">
+<!ENTITY version   "2026.11.29b">
 <!ENTITY launch    "Tools/ArchiveExtractor">
 <!ENTITY gitURL    "https://raw.githubusercontent.com/viktortrass/unraid-archive-extractor/main">
 <!ENTITY pluginURL "&gitURL;/&name;.plg">
@@ -16,8 +16,12 @@
         support="https://github.com/viktortrass/unraid-archive-extractor/issues">
 
 <CHANGES>
+###2026.11.29b
+- Option to turn off the right-click menu entries in the Unraid file browser.
+- Code comments and changelog in English; Community Applications files (icon, profile, template).
+
 ###2026.11.29a
-- English and Spanish interface, chosen automatically from the Unraid language / Interfaz en inglés y español según el idioma de Unraid.
+- English and Spanish interface, chosen automatically from the Unraid language.
 
 ###2026.11.29
 - First release: Tools > Archive Extractor page with a file browser for /mnt.
@@ -28,14 +32,14 @@
 - Ships 7-Zip 26.06 for Linux.
 </CHANGES>
 
-<!-- Unraid no sobrescribe ficheros que ya existen: se borra la versión anterior. -->
+<!-- Unraid does not overwrite existing files: remove the previous version first. -->
 <FILE Run="/bin/bash">
 <INLINE>
 rm -rf "&emhttp;"
 </INLINE>
 </FILE>
 
-<!-- 7-Zip para Linux (binario estático oficial, LGPL + restricción unRAR). -->
+<!-- 7-Zip for Linux (official static binary, LGPL + unRAR restriction). -->
 <FILE Name="&plgPATH;/&szFile;">
 <URL>https://github.com/ip7z/7zip/releases/download/26.06/7z2606-linux-x64.tar.xz</URL>
 <SHA256>2b539cf067b2ad48e1baa5093dbaa8818b73542d1222a0ffde9dc5f2922ea62e</SHA256>
@@ -50,7 +54,7 @@ Tag="file-archive-o"
 Markdown="false"
 ---
 <?php
-/* Archive Extractor para Unraid: página principal (Herramientas > Extraer archivos). */
+/* Archive Extractor for Unraid: main page (Tools > Archive Extractor). */
 require_once '/usr/local/emhttp/plugins/archive.extractor/include/i18n.php';
 $ae_lang = ae_lang();
 $ae_s = ae_strings($ae_lang);
@@ -139,6 +143,9 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
         <strong style="font-size:1.1em"><?=ae_h('jobs')?></strong>
         <button type="button" id="ae-clear"><?=ae_h('clear')?></button>
       </div>
+      <div class="ae-bar">
+        <label><input type="checkbox" id="ae-ctx"<?=ae_cfg()['CONTEXT_MENU'] === 'yes' ? ' checked' : ''?>> <?=ae_h('opt_context')?></label>
+      </div>
       <div id="ae-jobs"><p class="ae-muted"><?=ae_h('no_jobs')?></p></div>
     </div>
   </div>
@@ -171,7 +178,7 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
   function savePrefs(p){ localStorage.setItem('archive.extractor', JSON.stringify(p)); }
   function defaults(){ return $.extend({subfolder: true, overwrite: 'skip', chown: true, del: false, notify: true}, prefs()); }
 
-  /* ---------- explorador ---------- */
+  /* ---------- file browser ---------- */
   function crumbs(path){
     var parts = path.split('/').filter(Boolean), acc = '', html = '';
     parts.forEach(function(p, i){
@@ -212,13 +219,14 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
   $('#ae-up').on('click', function(){ if (cur !== '/mnt') load(cur.replace(/\/[^\/]+\/?$/, '') || '/mnt'); });
   $('#ae-refresh').on('click', function(){ load(cur); });
   $('#ae-onlyarch').on('change', function(){ load(cur); });
+  $('#ae-ctx').on('change', function(){ api('settings', {context_menu: this.checked ? 'yes' : 'no'}); });
   $('#ae-crumbs').on('click', 'a', function(){ load($(this).data('p')); });
   $('#ae-files').on('click', 'a[data-dir]', function(){ load($(this).attr('data-dir')); });
   $('#ae-files').on('click', '.ae-here', function(){ quick($(this).attr('data-f')); });
   $('#ae-files').on('click', '.ae-opts', function(){ dialog($(this).attr('data-f')); });
   $('#ae-files').on('click', '.ae-ls', function(){ contents($(this).attr('data-f'), ''); });
 
-  /* ---------- trabajos ---------- */
+  /* ---------- jobs ---------- */
   function start(opts){
     return api('start', opts).done(function(){ refreshJobs(); }).fail(function(e){ alert(e.error); });
   }
@@ -282,7 +290,7 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
   $('#ae-jobs').on('click', '.ae-retry', function(){ dialog($(this).attr('data-f'), {focusPassword: true}); });
   $('#ae-clear').on('click', function(){ openLogs = {}; api('remove', {id: '*'}).always(refreshJobs); });
 
-  /* ---------- diálogos ---------- */
+  /* ---------- dialogs ---------- */
   function modal(html){ $('#ae-box').html(html); $('#ae-modal').css('display', 'flex'); }
   function closeModal(){ $('#ae-modal').hide(); $('#ae-box').empty(); }
   $('#ae-modal').on('mousedown', function(ev){ if (ev.target === this) closeModal(); });
@@ -361,7 +369,7 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
 
   load(cur);
   refreshJobs();
-  // Llegada desde el menú contextual del explorador de Unraid (?open=… o ?list=…).
+  // Coming from the right-click menu of the Unraid file browser (?open=… or ?list=…).
   var qs = new URLSearchParams(location.search);
   if (qs.get('open')) dialog(qs.get('open'));
   else if (qs.get('list')) contents(qs.get('list'), '');
@@ -381,10 +389,10 @@ $ae_s = array_intersect_key(ae_strings($ae_lang), array_flip(['title', 'section'
 ?>
 <script>
 /* Archive Extractor:
- * 1) añade "Extraer aquí", "Extraer…" y "Ver contenido" al menú contextual (clic derecho)
- *    del explorador de archivos de Unraid (Main/Shares > Browse);
- * 2) en idiomas distintos del inglés, traduce el nombre del plugin en los menús
- *    (el Title de la página va en inglés y Unraid solo lo traduce con su paquete de idioma). */
+ * 1) adds "Extract here", "Extract…" and "View contents" to the right-click menu of the
+ *    Unraid file browser (Main/Shares > Browse), if enabled in the plugin settings;
+ * 2) in languages other than English, translates the plugin name in the menus
+ *    (the page Title is in English and Unraid only translates it through its language packs). */
 $(function(){
   var LANG = <?=json_encode($ae_lang)?>, STR = <?=json_encode($ae_s, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP)?>;
   function T(k){ var s = STR[k] || k, a = [].slice.call(arguments, 1); return s.replace(/%s/g, function(){ return a.length ? a.shift() : ''; }); }
@@ -396,6 +404,7 @@ $(function(){
     if (document.title.indexOf('Archive Extractor') >= 0) document.title = document.title.replace(/Archive Extractor/g, STR.title);
   }
 
+  if (<?=ae_cfg()['CONTEXT_MENU'] === 'yes' ? 'false' : 'true'?>) return;
   if (typeof window.fileContextMenu !== 'function' || typeof context === 'undefined' || window.aeMenuHooked) return;
   window.aeMenuHooked = true;
   var API = '/plugins/archive.extractor/include/api.php';
@@ -459,9 +468,9 @@ $(function(){
 <FILE Name="/usr/local/emhttp/plugins/archive.extractor/include/api.php">
 <INLINE><![CDATA[
 <?php
-/* Archive Extractor para Unraid: API de la página (explorador y trabajos).
- * Se llama por POST desde ArchiveExtractor.page; el token CSRF lo comprueba
- * el propio webGUI de Unraid antes de llegar aquí. */
+/* Archive Extractor for Unraid: backend for the page (file browser and jobs).
+ * Called by POST from ArchiveExtractor.page; the CSRF token is checked by the
+ * Unraid webGUI itself before the request gets here. */
 
 const PLUGIN = 'archive.extractor';
 const JOBS   = '/tmp/archive.extractor/jobs';
@@ -481,8 +490,8 @@ function out($data) {
 }
 function fail($msg) { out(['error' => $msg]); }
 
-/* Normaliza una ruta y comprueba que esté dentro de /mnt.
- * Con $mustExist=false admite una ruta que aún no existe (se creará). */
+/* Normalizes a path and checks that it is inside /mnt.
+ * With $mustExist=false it accepts a path that does not exist yet (it will be created). */
 function safe_path($p, $mustExist = true) {
   $p = trim((string)$p);
   if ($p === '' || $p[0] !== '/') return false;
@@ -504,7 +513,7 @@ function safe_path($p, $mustExist = true) {
   return $r;
 }
 
-/* 'archive' (se puede extraer), 'first' (primer volumen), 'volume' (otro volumen) o null. */
+/* 'archive' (extractable), 'first' (first part of a set), 'volume' (another part) or null. */
 function classify($name) {
   $n = strtolower($name);
   if (preg_match('/\.part0*1\.rar$/', $n)) return 'first';
@@ -517,7 +526,7 @@ function classify($name) {
   return null;
 }
 
-/* Todos los ficheros que forman el archivo (para borrarlos al terminar). */
+/* Every file that makes up the archive (to delete them when done). */
 function volumes($path) {
   $dir = dirname($path);
   $b = basename($path);
@@ -537,7 +546,7 @@ function volumes($path) {
   return $list ?: [$path];
 }
 
-/* Nombre de la subcarpeta: "Serie.S01.part01.rar" -> "Serie.S01". */
+/* Subfolder name: "Show.S01.part01.rar" -> "Show.S01". */
 function folder_name($b) {
   $s = preg_replace('/\.part\d+\.rar$/i', '', $b, 1, $c);
   if (!$c) $s = preg_replace('/\.\d{3,}$/', '', $s);
@@ -545,7 +554,7 @@ function folder_name($b) {
   if ($c2) return $t;
   if ($c) return $s;
   $s = preg_replace('/\.[A-Za-z0-9]{1,8}$/', '', $s);
-  return $s !== '' ? $s : 'extraido';
+  return $s !== '' ? $s : 'extracted';
 }
 
 function job_dir($id) {
@@ -754,8 +763,17 @@ case 'remove': {
   out(['ok' => true]);
 }
 
+case 'settings': {
+  $cfg = ae_cfg();
+  if (isset($_POST['context_menu'])) {
+    $cfg['CONTEXT_MENU'] = $_POST['context_menu'] === 'no' ? 'no' : 'yes';
+    ae_cfg_save($cfg);
+  }
+  out($cfg);
+}
+
 case 'suggest': {
-  // Para "Extraer aquí": dice qué carpeta se crearía.
+  // For "Extract here": tells which folder would be created.
   $archive = safe_path($_POST['archive'] ?? '');
   if ($archive === false) fail(T('bad_archive'));
   out(['folder' => folder_name(basename($archive)), 'volumes' => count(volumes($archive))]);
@@ -769,9 +787,22 @@ default:
 <FILE Name="/usr/local/emhttp/plugins/archive.extractor/include/i18n.php">
 <INLINE><![CDATA[
 <?php
-/* Archive Extractor: textos en inglés y español.
- * Se usa el idioma del webGUI de Unraid (es_* -> español, el resto -> inglés).
- * Para añadir un idioma: copia el bloque 'en', tradúcelo y añade su código en ae_lang(). */
+/* Archive Extractor: English and Spanish texts.
+ * The Unraid webGUI language is used (es_* -> Spanish, anything else -> English).
+ * To add a language: copy the 'en' block, translate it and add its code in ae_lang(). */
+
+/* Plugin settings, stored on the flash drive so they survive reboots. */
+const AE_CFG = '/boot/config/plugins/archive.extractor/archive.extractor.cfg';
+function ae_cfg() {
+  $c = is_file(AE_CFG) ? (@parse_ini_file(AE_CFG) ?: []) : [];
+  return ['CONTEXT_MENU' => ($c['CONTEXT_MENU'] ?? 'yes') === 'no' ? 'no' : 'yes'];
+}
+function ae_cfg_save($cfg) {
+  $txt = '';
+  foreach ($cfg as $k => $v) $txt .= $k . '="' . preg_replace('/[^a-z0-9]/i', '', $v) . "\"\n";
+  @mkdir(dirname(AE_CFG), 0777, true);
+  return file_put_contents(AE_CFG, $txt) !== false;
+}
 
 function ae_lang($locale = null) {
   if ($locale === null) $locale = $GLOBALS['locale'] ?? ($_SESSION['locale'] ?? '');
@@ -814,6 +845,7 @@ function ae_strings($lang) {
       'encrypted' => 'Encrypted', 'view' => 'View', 'comm_error' => 'Communication error (%s)',
       'section' => 'Archive', 'extracting' => 'Extracting…', 'extracting_to' => 'Extracting to<br><b>%s</b>',
       'view_progress' => 'View progress',
+      'opt_context' => 'Show in the right-click menu of the Unraid file browser',
       // API
       'bad_folder' => 'Invalid folder (it must be inside /mnt)', 'cant_read_dir' => 'Cannot read the folder',
       'bad_archive' => 'Invalid archive', 'enc_list' => "The archive's file list is encrypted: enter the password.",
@@ -855,6 +887,7 @@ function ae_strings($lang) {
       'encrypted' => 'Cifrado', 'view' => 'Ver', 'comm_error' => 'Error de comunicación (%s)',
       'section' => 'Comprimido', 'extracting' => 'Extrayendo…', 'extracting_to' => 'Se está extrayendo en<br><b>%s</b>',
       'view_progress' => 'Ver progreso',
+      'opt_context' => 'Mostrar en el clic derecho del explorador de Unraid',
       // API
       'bad_folder' => 'Carpeta no válida (tiene que estar dentro de /mnt)', 'cant_read_dir' => 'No se puede leer la carpeta',
       'bad_archive' => 'Archivo no válido', 'enc_list' => 'El archivo tiene la lista de ficheros cifrada: escribe la contraseña.',
@@ -867,7 +900,7 @@ function ae_strings($lang) {
   return $S[$lang] ?? $S['en'];
 }
 
-/* Texto traducido; %s se sustituye por los argumentos en orden. */
+/* Translated text; each %s is replaced by the arguments in order. */
 function ae_t($lang, $key, ...$args) {
   $s = ae_strings($lang)[$key] ?? ae_strings('en')[$key] ?? $key;
   return $args ? vsprintf($s, $args) : $s;
@@ -877,10 +910,10 @@ function ae_t($lang, $key, ...$args) {
 <FILE Name="/usr/local/emhttp/plugins/archive.extractor/scripts/extract.sh" Mode="0755">
 <INLINE><![CDATA[
 #!/bin/bash
-# Archive Extractor para Unraid: ejecuta un trabajo de extracción o prueba.
-# Uso: extract.sh <id-del-trabajo>
-# Los parámetros los deja api.php en /tmp/archive.extractor/jobs/<id>/params
-# (una línea CLAVE=valor-en-base64 por parámetro).
+# Archive Extractor for Unraid: runs one extraction or test job.
+# Usage: extract.sh <job-id>
+# api.php leaves the parameters in /tmp/archive.extractor/jobs/<id>/params
+# (one KEY=base64-value line per parameter).
 
 PLUGIN=archive.extractor
 BIN=/usr/local/emhttp/plugins/$PLUGIN/bin/7zz
@@ -897,15 +930,15 @@ setstate() { printf '%s\n' "$1" > state.tmp && mv -f state.tmp state; }
 
 ARCHIVE=$(get archive)
 DEST=$(get dest)
-MODE=$(get mode)            # x = extraer, t = probar
+MODE=$(get mode)            # x = extract, t = test
 OVERWRITE=$(get overwrite)  # skip | overwrite | rename
-CHOWN=$(get chown)          # 1 = dejar como nobody:users
-DELETE=$(get delete)        # 1 = borrar el archivo y sus volúmenes si todo va bien
-DONOTIFY=$(get notify)      # 1 = notificación de Unraid al terminar
-TARPIPE=$(get tarpipe)      # 1 = .tar.gz/.tar.xz/... en un solo paso
+CHOWN=$(get chown)          # 1 = set owner nobody:users
+DELETE=$(get delete)        # 1 = delete the archive and its parts if all went well
+DONOTIFY=$(get notify)      # 1 = Unraid notification when finished
+TARPIPE=$(get tarpipe)      # 1 = .tar.gz/.tar.xz/... in a single pass
 NAME=$(basename "$ARCHIVE")
 
-# Mensajes en el idioma del webGUI (lo pasa api.php): M clave [argumentos de printf]
+# Messages in the webGUI language (passed by api.php): M key [printf arguments]
 UILANG=$(get lang)
 declare -A MSG
 if [[ "$UILANG" == es ]]; then
@@ -940,19 +973,19 @@ cancelled=0
 on_term() { cancelled=1; }
 trap on_term TERM INT
 
-# Separa el progreso de 7-Zip (líneas "NN% ...", reescritas con \b) del resto.
+# Splits the 7-Zip progress ("NN% ..." lines, redrawn with \b) from the rest of the output.
 filter() {
-  # gawk corta él mismo por \b, \r y \n (con tr delante el progreso llegaría a bloques).
+  # gawk splits on \b, \r and \n itself (piping through tr would buffer the progress).
   awk -v RS='[\b\r\n]+' -v P="$DIR/progress" -v L="$DIR/log" '
     /^[ \t]*[0-9]+%/ { print > P; close(P); next }
     /^[ \t]*$/ { next }
     { print >> L; fflush(L) }'
 }
 
-# La contraseña nunca va en la línea de órdenes (se vería con ps): 7-Zip la
-# pide por la entrada estándar y se la damos desde el fichero "password".
-# Sin contraseña le damos una línea vacía: si el archivo está cifrado falla
-# enseguida con "Wrong password" en vez de quedarse esperando.
+# The password never goes on the command line (ps would show it): 7-Zip asks
+# for it on stdin and we feed it from the "password" file.
+# With no password we feed an empty line, so an encrypted archive fails at
+# once with "Wrong password" instead of waiting forever.
 [[ -s password ]] || printf '\n' > password
 PASSIN="$DIR/password"
 
@@ -983,7 +1016,7 @@ else
     echo 2 > exitcode; date +%s > ended; setstate error; exit 1
   fi
   if [[ "$TARPIPE" == 1 ]]; then
-    # Descomprime y desempaqueta el .tar a la vez (sin dejar el .tar intermedio).
+    # Decompress and unpack the .tar at the same time (no intermediate .tar left behind).
     "$BIN" x -so -bsp2 -bse2 "$ARCHIVE" < "$PASSIN" 2> >(filter) \
       | "$BIN" x -si -ttar -y -bb1 -bsp0 -bso1 -bse1 $AO -o"$DEST" 2>&1 | filter
     st=("${PIPESTATUS[@]}")
@@ -993,7 +1026,7 @@ else
     rc=${PIPESTATUS[0]}
   fi
 fi
-sleep 0.3   # deja que el filtro termine de escribir
+sleep 0.3   # let the filter finish writing
 
 rm -f password
 echo "$rc" > exitcode
@@ -1003,12 +1036,12 @@ if (( cancelled )) || [[ -f cancel ]]; then
   date +%s > ended; setstate cancelled; exit 0
 fi
 
-# Propietario nobody:users, como espera Unraid en los shares.
+# Owner nobody:users, as Unraid expects on shares.
 if [[ "$MODE" != t && "$CHOWN" == 1 && $rc -le 1 ]]; then
   if [[ "$(get subfolder)" == 1 || "$(get created)" == 1 ]]; then
     chown -R nobody:users -- "$DEST" 2>/dev/null
   else
-    # Solo lo que ha salido del archivo (primer nivel de cada ruta extraída).
+    # Only what came out of the archive (top level of each extracted path).
     grep -a '^- ' log | cut -c3- | cut -d/ -f1 | sort -u | while IFS= read -r top; do
       [[ -n "$top" && -e "$DEST/$top" ]] && chown -R nobody:users -- "$DEST/$top" 2>/dev/null
     done
@@ -1039,8 +1072,8 @@ else
   if [[ -n "$WRONGPW" ]]; then
     [[ -s "$DIR/hadpassword" ]] && log "$(M badpw)" || log "$(M needpw)"
     echo 1 > needpassword
-    # Con la contraseña mal 7-Zip deja ficheros vacíos o a medias: si la carpeta
-    # la hemos creado nosotros, la quitamos para no dejar basura.
+    # With a wrong password 7-Zip leaves empty or partial files: if we created
+    # the folder ourselves, remove it so no junk is left behind.
     if [[ "$MODE" != t && "$(get created)" == 1 && -d "$DEST" ]]; then
       rm -rf -- "$DEST" && log "$(M cleaned "$DEST")"
     fi
@@ -1069,11 +1102,12 @@ exit 0
 <FILE Run="/bin/bash">
 <INLINE>
 T=$(mktemp -d)
-if ! tar -xJf "&plgPATH;/&szFile;" -C "$T" 7zzs; then
+if ! tar -xJf "&plgPATH;/&szFile;" -C "$T" 7zzs License.txt; then
   echo "Could not unpack 7-Zip"; rm -rf "$T"; exit 1
 fi
 mkdir -p "&emhttp;/bin"
 install -m 0755 "$T/7zzs" "&emhttp;/bin/7zz"
+install -m 0644 "$T/License.txt" "&emhttp;/bin/7-Zip-License.txt"
 rm -rf "$T"
 chmod -R u=rwX,go=rX "&emhttp;"
 chmod 0755 "&emhttp;/scripts/extract.sh" "&emhttp;/bin/7zz"

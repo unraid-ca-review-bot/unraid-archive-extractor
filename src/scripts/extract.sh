@@ -1,8 +1,8 @@
 #!/bin/bash
-# Archive Extractor para Unraid: ejecuta un trabajo de extracción o prueba.
-# Uso: extract.sh <id-del-trabajo>
-# Los parámetros los deja api.php en /tmp/archive.extractor/jobs/<id>/params
-# (una línea CLAVE=valor-en-base64 por parámetro).
+# Archive Extractor for Unraid: runs one extraction or test job.
+# Usage: extract.sh <job-id>
+# api.php leaves the parameters in /tmp/archive.extractor/jobs/<id>/params
+# (one KEY=base64-value line per parameter).
 
 PLUGIN=archive.extractor
 BIN=/usr/local/emhttp/plugins/$PLUGIN/bin/7zz
@@ -19,15 +19,15 @@ setstate() { printf '%s\n' "$1" > state.tmp && mv -f state.tmp state; }
 
 ARCHIVE=$(get archive)
 DEST=$(get dest)
-MODE=$(get mode)            # x = extraer, t = probar
+MODE=$(get mode)            # x = extract, t = test
 OVERWRITE=$(get overwrite)  # skip | overwrite | rename
-CHOWN=$(get chown)          # 1 = dejar como nobody:users
-DELETE=$(get delete)        # 1 = borrar el archivo y sus volúmenes si todo va bien
-DONOTIFY=$(get notify)      # 1 = notificación de Unraid al terminar
-TARPIPE=$(get tarpipe)      # 1 = .tar.gz/.tar.xz/... en un solo paso
+CHOWN=$(get chown)          # 1 = set owner nobody:users
+DELETE=$(get delete)        # 1 = delete the archive and its parts if all went well
+DONOTIFY=$(get notify)      # 1 = Unraid notification when finished
+TARPIPE=$(get tarpipe)      # 1 = .tar.gz/.tar.xz/... in a single pass
 NAME=$(basename "$ARCHIVE")
 
-# Mensajes en el idioma del webGUI (lo pasa api.php): M clave [argumentos de printf]
+# Messages in the webGUI language (passed by api.php): M key [printf arguments]
 UILANG=$(get lang)
 declare -A MSG
 if [[ "$UILANG" == es ]]; then
@@ -62,19 +62,19 @@ cancelled=0
 on_term() { cancelled=1; }
 trap on_term TERM INT
 
-# Separa el progreso de 7-Zip (líneas "NN% ...", reescritas con \b) del resto.
+# Splits the 7-Zip progress ("NN% ..." lines, redrawn with \b) from the rest of the output.
 filter() {
-  # gawk corta él mismo por \b, \r y \n (con tr delante el progreso llegaría a bloques).
+  # gawk splits on \b, \r and \n itself (piping through tr would buffer the progress).
   awk -v RS='[\b\r\n]+' -v P="$DIR/progress" -v L="$DIR/log" '
     /^[ \t]*[0-9]+%/ { print > P; close(P); next }
     /^[ \t]*$/ { next }
     { print >> L; fflush(L) }'
 }
 
-# La contraseña nunca va en la línea de órdenes (se vería con ps): 7-Zip la
-# pide por la entrada estándar y se la damos desde el fichero "password".
-# Sin contraseña le damos una línea vacía: si el archivo está cifrado falla
-# enseguida con "Wrong password" en vez de quedarse esperando.
+# The password never goes on the command line (ps would show it): 7-Zip asks
+# for it on stdin and we feed it from the "password" file.
+# With no password we feed an empty line, so an encrypted archive fails at
+# once with "Wrong password" instead of waiting forever.
 [[ -s password ]] || printf '\n' > password
 PASSIN="$DIR/password"
 
@@ -105,7 +105,7 @@ else
     echo 2 > exitcode; date +%s > ended; setstate error; exit 1
   fi
   if [[ "$TARPIPE" == 1 ]]; then
-    # Descomprime y desempaqueta el .tar a la vez (sin dejar el .tar intermedio).
+    # Decompress and unpack the .tar at the same time (no intermediate .tar left behind).
     "$BIN" x -so -bsp2 -bse2 "$ARCHIVE" < "$PASSIN" 2> >(filter) \
       | "$BIN" x -si -ttar -y -bb1 -bsp0 -bso1 -bse1 $AO -o"$DEST" 2>&1 | filter
     st=("${PIPESTATUS[@]}")
@@ -115,7 +115,7 @@ else
     rc=${PIPESTATUS[0]}
   fi
 fi
-sleep 0.3   # deja que el filtro termine de escribir
+sleep 0.3   # let the filter finish writing
 
 rm -f password
 echo "$rc" > exitcode
@@ -125,12 +125,12 @@ if (( cancelled )) || [[ -f cancel ]]; then
   date +%s > ended; setstate cancelled; exit 0
 fi
 
-# Propietario nobody:users, como espera Unraid en los shares.
+# Owner nobody:users, as Unraid expects on shares.
 if [[ "$MODE" != t && "$CHOWN" == 1 && $rc -le 1 ]]; then
   if [[ "$(get subfolder)" == 1 || "$(get created)" == 1 ]]; then
     chown -R nobody:users -- "$DEST" 2>/dev/null
   else
-    # Solo lo que ha salido del archivo (primer nivel de cada ruta extraída).
+    # Only what came out of the archive (top level of each extracted path).
     grep -a '^- ' log | cut -c3- | cut -d/ -f1 | sort -u | while IFS= read -r top; do
       [[ -n "$top" && -e "$DEST/$top" ]] && chown -R nobody:users -- "$DEST/$top" 2>/dev/null
     done
@@ -161,8 +161,8 @@ else
   if [[ -n "$WRONGPW" ]]; then
     [[ -s "$DIR/hadpassword" ]] && log "$(M badpw)" || log "$(M needpw)"
     echo 1 > needpassword
-    # Con la contraseña mal 7-Zip deja ficheros vacíos o a medias: si la carpeta
-    # la hemos creado nosotros, la quitamos para no dejar basura.
+    # With a wrong password 7-Zip leaves empty or partial files: if we created
+    # the folder ourselves, remove it so no junk is left behind.
     if [[ "$MODE" != t && "$(get created)" == 1 && -d "$DEST" ]]; then
       rm -rf -- "$DEST" && log "$(M cleaned "$DEST")"
     fi

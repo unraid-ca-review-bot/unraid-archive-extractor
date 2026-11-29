@@ -1,5 +1,9 @@
+###2026.11.29b
+- Option to turn off the right-click menu entries in the Unraid file browser.
+- Code comments and changelog in English; Community Applications files (icon, profile, template).
+
 ###2026.11.29a
-- English and Spanish interface, chosen automatically from the Unraid language / Interfaz en inglés y español según el idioma de Unraid.
+- English and Spanish interface, chosen automatically from the Unraid language.
 
 ###2026.11.29
 - First release: Tools > Archive Extractor page with a file browser for /mnt.

@@ -8,10 +8,10 @@ $ae_s = array_intersect_key(ae_strings($ae_lang), array_flip(['title', 'section'
 ?>
 <script>
 /* Archive Extractor:
- * 1) añade "Extraer aquí", "Extraer…" y "Ver contenido" al menú contextual (clic derecho)
- *    del explorador de archivos de Unraid (Main/Shares > Browse);
- * 2) en idiomas distintos del inglés, traduce el nombre del plugin en los menús
- *    (el Title de la página va en inglés y Unraid solo lo traduce con su paquete de idioma). */
+ * 1) adds "Extract here", "Extract…" and "View contents" to the right-click menu of the
+ *    Unraid file browser (Main/Shares > Browse), if enabled in the plugin settings;
+ * 2) in languages other than English, translates the plugin name in the menus
+ *    (the page Title is in English and Unraid only translates it through its language packs). */
 $(function(){
   var LANG = <?=json_encode($ae_lang)?>, STR = <?=json_encode($ae_s, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP)?>;
   function T(k){ var s = STR[k] || k, a = [].slice.call(arguments, 1); return s.replace(/%s/g, function(){ return a.length ? a.shift() : ''; }); }
@@ -23,6 +23,7 @@ $(function(){
     if (document.title.indexOf('Archive Extractor') >= 0) document.title = document.title.replace(/Archive Extractor/g, STR.title);
   }
 
+  if (<?=ae_cfg()['CONTEXT_MENU'] === 'yes' ? 'false' : 'true'?>) return;
   if (typeof window.fileContextMenu !== 'function' || typeof context === 'undefined' || window.aeMenuHooked) return;
   window.aeMenuHooked = true;
   var API = '/plugins/archive.extractor/include/api.php';

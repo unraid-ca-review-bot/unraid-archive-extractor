@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<Plugin>
+  <Name>Archive Extractor</Name>
+  <PluginURL>https://raw.githubusercontent.com/viktortrass/unraid-archive-extractor/main/archive.extractor.plg</PluginURL>
+  <Project>https://github.com/viktortrass/unraid-archive-extractor</Project>
+  <!-- TODO: replace with the Unraid forum support thread once it exists. -->
+  <Support>https://github.com/viktortrass/unraid-archive-extractor/issues</Support>
+  <Icon>https://raw.githubusercontent.com/viktortrass/unraid-archive-extractor/main/icon.png</Icon>
+  <Category>Tools:Utilities</Category>
+  <MinVer>6.12.0</MinVer>
+  <License>MIT</License>
+  <ExtraSearchTerms>unrar unzip 7zip 7z rar zip extract decompress unpack archive multipart</ExtraSearchTerms>
+  <Overview>
+Extract archives from the Unraid web interface, without containers or a terminal.
+
+Adds Tools &gt; Archive Extractor, a file browser for /mnt where you can extract any archive with one click ("Extract here") or choose the destination, password and options ("Extract..."). It also adds "Extract here", "Extract..." and "View contents" to the right-click menu of the built-in Unraid file browser (can be turned off).
+
+- RAR (including RAR5), ZIP, 7z, tar, tar.gz, tar.xz, tar.bz2, tar.zst, ISO, CAB and every other format 7-Zip reads.
+- Multipart sets: .part1.rar, .rar + .r00, .7z.001 / .zip.001, .zip + .z01.
+- Optional password (never shown in the process list).
+- Live progress, log, cancel, integrity test and contents view.
+- Optional: owner nobody:users, Unraid notification when done, delete the original after a clean extraction.
+- English and Spanish interface, following the Unraid language.
+
+Uses the official 7-Zip for Linux by Igor Pavlov (downloaded on install from the 7-Zip GitHub releases and verified with SHA256).
+  </Overview>
+</Plugin>

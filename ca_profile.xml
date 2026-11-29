@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<CommunityApplications>
+  <Profile>Archive Extractor for Unraid: extract RAR (including RAR5), ZIP, 7z, tar and multipart archives straight from the Unraid web interface, with password support, live progress and a right-click "Extract here" option in the built-in file browser. English and Spanish interface.</Profile>
+  <Icon>https://raw.githubusercontent.com/viktortrass/unraid-archive-extractor/main/icon.png</Icon>
+  <WebPage>https://github.com/viktortrass/unraid-archive-extractor</WebPage>
+</CommunityApplications>

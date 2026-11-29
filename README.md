@@ -25,6 +25,11 @@ https://raw.githubusercontent.com/viktortrass/unraid-archive-extractor/main/arch
 ```
 
 On install it downloads the official 7-Zip for Linux (ip7z GitHub releases) and checks its SHA256.
+Tested on Unraid 7.4.1. The right-click entries can be turned off on the plugin page.
+
+### Support
+
+Please open an issue: https://github.com/viktortrass/unraid-archive-extractor/issues
 
 ---
 
@@ -45,6 +50,7 @@ Instalación: la misma URL de arriba en **Plugins → Instalar plugin**.
 ## Development / Desarrollo
 
 `src/` holds the files; `py build.py [version]` builds `archive.extractor.plg` with them inline.
+`archive.extractor.xml` and `ca_profile.xml` are the Community Applications files; `tools/make_icon.py` draws `icon.png`.
 Texts live in `src/include/i18n.php` (web) and `src/scripts/extract.sh` (log and notifications).
 
 ## License / Licencia
