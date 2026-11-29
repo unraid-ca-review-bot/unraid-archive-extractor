@@ -27,7 +27,8 @@ https://raw.githubusercontent.com/viktortrass/unraid-archive-extractor/main/arch
 ```
 
 On install it downloads the official 7-Zip for Linux (ip7z GitHub releases) and checks its SHA256.
-Tested on Unraid 7.4.1. The right-click entries can be turned off on the plugin page.
+Requires Unraid 6.12 or later (tested on 7.4.1). On 6.12 the right-click entries need the Dynamix File Manager
+plugin; from 7.0 the file manager is built in. The right-click entries can be turned off on the plugin page.
 
 ### Support
 

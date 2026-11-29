@@ -257,7 +257,17 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
   $('#ae-clear').on('click', function(){ openLogs = {}; api('remove', {id: '*'}).always(refreshJobs); });
 
   /* ---------- dialogs ---------- */
-  function modal(html){ $('#ae-box').html(html); $('#ae-modal').css('display', 'flex'); }
+  // Dialog background: the theme variable (Unraid 7) or, on older themes, the page background.
+  function themeBg(){
+    var v = getComputedStyle(document.documentElement).getPropertyValue('--background-color').trim();
+    if (v) return v;
+    for (var el = document.body; el; el = el.parentElement) {
+      var c = getComputedStyle(el).backgroundColor;
+      if (c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c)) return c;
+    }
+    return '#fff';
+  }
+  function modal(html){ $('#ae-box').css('background', themeBg()).html(html); $('#ae-modal').css('display', 'flex'); }
   function closeModal(){ $('#ae-modal').hide(); $('#ae-box').empty(); }
   $('#ae-modal').on('mousedown', function(ev){ if (ev.target === this) closeModal(); });
   $(document).on('keydown', function(ev){ if (ev.key === 'Escape' && $('#ae-modal').is(':visible')) closeModal(); });

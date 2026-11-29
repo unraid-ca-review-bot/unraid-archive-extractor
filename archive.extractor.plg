@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name      "archive.extractor">
 <!ENTITY author    "viktortrass">
-<!ENTITY version   "2026.11.29c">
+<!ENTITY version   "2026.11.29d">
 <!ENTITY launch    "Tools/ArchiveExtractor">
 <!ENTITY gitURL    "https://raw.githubusercontent.com/viktortrass/unraid-archive-extractor/main">
 <!ENTITY pluginURL "&gitURL;/&name;.plg">
@@ -16,6 +16,10 @@
         support="https://github.com/viktortrass/unraid-archive-extractor/issues">
 
 <CHANGES>
+###2026.11.29d
+- Dialogs now take their background from the page on older themes (Unraid 6.12 has no --background-color variable).
+- Checked against the Unraid 6.12.15 and 7.0 webGUI sources. On 6.12 the right-click entries need the Dynamix File Manager plugin.
+
 ###2026.11.29c
 - New: compress files and folders into .7z, .zip, .tar, .tar.gz, .tar.zst or .tar.xz, with compression level, optional password (7z/zip, AES-256), hidden file names (7z) and split parts.
 - Multiple selection in the plugin file browser; "Compress…" in the right-click menu for files and folders.
@@ -310,7 +314,17 @@ if (!empty($_GET['path']) && strpos(realpath($_GET['path']) ?: '', '/mnt/') === 
   $('#ae-clear').on('click', function(){ openLogs = {}; api('remove', {id: '*'}).always(refreshJobs); });
 
   /* ---------- dialogs ---------- */
-  function modal(html){ $('#ae-box').html(html); $('#ae-modal').css('display', 'flex'); }
+  // Dialog background: the theme variable (Unraid 7) or, on older themes, the page background.
+  function themeBg(){
+    var v = getComputedStyle(document.documentElement).getPropertyValue('--background-color').trim();
+    if (v) return v;
+    for (var el = document.body; el; el = el.parentElement) {
+      var c = getComputedStyle(el).backgroundColor;
+      if (c && c !== 'transparent' && !/rgba\(.*,\s*0\)$/.test(c)) return c;
+    }
+    return '#fff';
+  }
+  function modal(html){ $('#ae-box').css('background', themeBg()).html(html); $('#ae-modal').css('display', 'flex'); }
   function closeModal(){ $('#ae-modal').hide(); $('#ae-box').empty(); }
   $('#ae-modal').on('mousedown', function(ev){ if (ev.target === this) closeModal(); });
   $(document).on('keydown', function(ev){ if (ev.key === 'Escape' && $('#ae-modal').is(':visible')) closeModal(); });

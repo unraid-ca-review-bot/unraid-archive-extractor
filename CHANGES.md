@@ -1,3 +1,7 @@
+###2026.11.29d
+- Dialogs now take their background from the page on older themes (Unraid 6.12 has no --background-color variable).
+- Checked against the Unraid 6.12.15 and 7.0 webGUI sources. On 6.12 the right-click entries need the Dynamix File Manager plugin.
+
 ###2026.11.29c
 - New: compress files and folders into .7z, .zip, .tar, .tar.gz, .tar.zst or .tar.xz, with compression level, optional password (7z/zip, AES-256), hidden file names (7z) and split parts.
 - Multiple selection in the plugin file browser; "Compress…" in the right-click menu for files and folders.
