@@ -2,6 +2,7 @@
 <Plugin>
   <Name>Archive Extractor</Name>
   <PluginURL>https://raw.githubusercontent.com/viktortrass/unraid-archive-extractor/main/archive.extractor.plg</PluginURL>
+  <PluginAuthor>viktortrass</PluginAuthor>
   <Project>https://github.com/viktortrass/unraid-archive-extractor</Project>
   <!-- TODO: replace with the Unraid forum support thread once it exists. -->
   <Support>https://github.com/viktortrass/unraid-archive-extractor/issues</Support>
