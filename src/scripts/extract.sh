@@ -222,8 +222,13 @@ if [[ "$MODE" != t && "$CHOWN" == 1 && $rc -le 1 ]]; then
     chown -R nobody:users -- "$DEST" 2>/dev/null
   else
     # Only what came out of the archive (top level of each extracted path).
+    # The names come from the archive: skip "." and "..", and only chown a
+    # path that really is inside DEST.
+    REALDEST=$(realpath -- "$DEST")
     grep -a '^- ' log | cut -c3- | cut -d/ -f1 | sort -u | while IFS= read -r top; do
-      [[ -n "$top" && -e "$DEST/$top" ]] && chown -R nobody:users -- "$DEST/$top" 2>/dev/null
+      [[ -n "$top" && "$top" != . && "$top" != .. && -e "$DEST/$top" ]] || continue
+      [[ "$(realpath -- "$DEST/$top")" == "$REALDEST"/* ]] || continue
+      chown -R nobody:users -- "$DEST/$top" 2>/dev/null
     done
   fi
 fi
