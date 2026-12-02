@@ -565,7 +565,7 @@ $(function(){
  * Unraid webGUI itself before the request gets here. */
 
 const PLUGIN = 'archive.extractor';
-const JOBS   = '/tmp/archive.extractor/jobs';
+const JOBS   = '/var/run/archive.extractor/jobs';
 const BIN    = '/usr/local/emhttp/plugins/archive.extractor/bin/7zz';
 const RUNNER = '/usr/local/emhttp/plugins/archive.extractor/scripts/extract.sh';
 const ARCHIVE_EXT = 'rar|zip|7z|tar|tgz|tbz|tbz2|txz|tzst|tlz|gz|bz2|xz|zst|lz|lzma|lz4|z|cab|iso|arj|cpio|rpm|deb|wim|xar|lzh|lha|jar|apk|squashfs|vhd|vhdx|vmdk|qcow2';
@@ -1079,7 +1079,7 @@ function ae_t($lang, $key, ...$args) {
 #!/bin/bash
 # Archive Extractor for Unraid: runs one extraction, test or compression job.
 # Usage: extract.sh <job-id>
-# api.php leaves the parameters in /tmp/archive.extractor/jobs/<id>/params
+# api.php leaves the parameters in /var/run/archive.extractor/jobs/<id>/params
 # (one KEY=base64-value line per parameter).
 
 PLUGIN=archive.extractor
@@ -1087,7 +1087,7 @@ BIN=/usr/local/emhttp/plugins/$PLUGIN/bin/7zz
 NOTIFY=/usr/local/emhttp/webGui/scripts/notify
 
 JOB="$1"
-DIR="/tmp/$PLUGIN/jobs/$JOB"
+DIR="/var/run/$PLUGIN/jobs/$JOB"
 [[ "$JOB" =~ ^[A-Za-z0-9-]+$ && -d "$DIR" ]] || exit 1
 cd "$DIR" || exit 1
 
@@ -1385,7 +1385,7 @@ echo ""
 <FILE Run="/bin/bash" Method="remove">
 <INLINE>
 pkill -f "&emhttp;/scripts/extract.sh"
-rm -rf "&emhttp;" /tmp/&name; "&plgPATH;"
+rm -rf "&emhttp;" /var/run/&name; "&plgPATH;"
 echo "Archive Extractor removed."
 </INLINE>
 </FILE>

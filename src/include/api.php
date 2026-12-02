@@ -4,7 +4,7 @@
  * Unraid webGUI itself before the request gets here. */
 
 const PLUGIN = 'archive.extractor';
-const JOBS   = '/tmp/archive.extractor/jobs';
+const JOBS   = '/var/run/archive.extractor/jobs';
 const BIN    = '/usr/local/emhttp/plugins/archive.extractor/bin/7zz';
 const RUNNER = '/usr/local/emhttp/plugins/archive.extractor/scripts/extract.sh';
 const ARCHIVE_EXT = 'rar|zip|7z|tar|tgz|tbz|tbz2|txz|tzst|tlz|gz|bz2|xz|zst|lz|lzma|lz4|z|cab|iso|arj|cpio|rpm|deb|wim|xar|lzh|lha|jar|apk|squashfs|vhd|vhdx|vmdk|qcow2';

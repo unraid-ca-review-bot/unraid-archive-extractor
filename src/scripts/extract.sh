@@ -1,7 +1,7 @@
 #!/bin/bash
 # Archive Extractor for Unraid: runs one extraction, test or compression job.
 # Usage: extract.sh <job-id>
-# api.php leaves the parameters in /tmp/archive.extractor/jobs/<id>/params
+# api.php leaves the parameters in /var/run/archive.extractor/jobs/<id>/params
 # (one KEY=base64-value line per parameter).
 
 PLUGIN=archive.extractor
@@ -9,7 +9,7 @@ BIN=/usr/local/emhttp/plugins/$PLUGIN/bin/7zz
 NOTIFY=/usr/local/emhttp/webGui/scripts/notify
 
 JOB="$1"
-DIR="/tmp/$PLUGIN/jobs/$JOB"
+DIR="/var/run/$PLUGIN/jobs/$JOB"
 [[ "$JOB" =~ ^[A-Za-z0-9-]+$ && -d "$DIR" ]] || exit 1
 cd "$DIR" || exit 1
 

@@ -100,7 +100,7 @@ echo ""
 <FILE Run="/bin/bash" Method="remove">
 <INLINE>
 pkill -f "&emhttp;/scripts/extract.sh"
-rm -rf "&emhttp;" /tmp/&name; "&plgPATH;"
+rm -rf "&emhttp;" /var/run/&name; "&plgPATH;"
 echo "Archive Extractor removed."
 </INLINE>
 </FILE>
